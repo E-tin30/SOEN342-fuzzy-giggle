@@ -30,7 +30,6 @@ import services.ClinicLoader;
 import services.PatientService;
 import services.ProfessionalService;
 import services.ResourceService;
-import services.SeedService;
 import services.ServiceCatalogService;
 import services.WaitlistService;
 import utils.ConsolePrinter;
@@ -78,10 +77,8 @@ public class AppointmentTrackingSystem {
                 ClinicLoader clinicLoader = new ClinicLoader(clinic, availabilityService, professionalService, serviceCatalogService, resourceService);
                 PatientService patientService = new PatientService(db);
                 PatientController patientController = new PatientController(clinic, patientService);
-                SeedService seedService = new SeedService(db, patientService, csvService, serviceCatalogService, resourceService);
                 WaitlistService waitlistService = new WaitlistService(db);
                 WaitlistController waitlistController = new WaitlistController(clinic, waitlistService);
-                seedService.seedIfEmpty();
 
                 for (Patient p : patientService.getAllPatients()) {
                     clinic.addPatient(p);
