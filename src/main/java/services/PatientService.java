@@ -1,7 +1,7 @@
 package services;
 
 import database.DatabaseGateway;
-import database.PatientRow;
+import database.rows.PatientRow;
 import domain.Patient;
 import lombok.RequiredArgsConstructor;
 

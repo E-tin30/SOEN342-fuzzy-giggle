@@ -1,5 +1,5 @@
 import controllers.*;
-import database.CalendarAppointment;
+import database.rows.CalendarAppointmentRow;
 import database.DatabaseGateway;
 import domain.*;
 import domain.pattern.RepetitionPattern;
@@ -7,9 +7,9 @@ import domain.pattern.MonthlyPattern;
 import domain.pattern.WeeklyPattern;
 import domain.pattern.DailyPattern;
 import services.*;
-import utils.CalendarGateway;
+import database.calendar.CalendarGateway;
 import utils.ConsolePrinter;
-import utils.ICal4jCalendarGateway;
+import database.calendar.ICal4jCalendarGateway;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -78,6 +78,7 @@ public class AppointmentTrackingSystem {
                 ConsolePrinter.greeting();
 
                 //Main loop - loops through main menu until the user chooses the exit option.
+
                 while (true) {
                     int menuSelection = 0;
                     do {
@@ -798,7 +799,7 @@ public class AppointmentTrackingSystem {
             if (choice < 0) return false;
             LocalDate from = askDate("From date (yyyy-mm-dd, blank for today): ");
             if (from == null) from = LocalDate.now();
-            List<CalendarAppointment> appointments = null;
+            List<CalendarAppointmentRow> appointments = null;
             switch (choice) {
                 case 1 -> {
                     // 1. find and select the patient

@@ -5,7 +5,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 
-import database.CalendarAppointment;
+import database.rows.CalendarAppointmentRow;
 import domain.*;
 import lombok.RequiredArgsConstructor;
 import services.AvailabilityService;
@@ -106,13 +106,13 @@ public class AppointmentController {
         return appointment;
     }
 
-    public List<CalendarAppointment> findAppointmentsOfProfessionalForCalendarFrom(int professionalId, LocalDate from) throws SQLException {
+    public List<CalendarAppointmentRow> findAppointmentsOfProfessionalForCalendarFrom(int professionalId, LocalDate from) throws SQLException {
         return appointmentService.findAppointmentsOfProfessionalForCalendarFrom(professionalId, from);
     }
-    public List<CalendarAppointment> findAppointmentsOfPatientForCalendarFrom(int patientId, LocalDate from) throws SQLException{
+    public List<CalendarAppointmentRow> findAppointmentsOfPatientForCalendarFrom(int patientId, LocalDate from) throws SQLException{
         return appointmentService.findAppointmentsOfPatientForCalendarFrom(patientId, from);
     }
-    public List<CalendarAppointment> findAppointmentsOfReferralTypeForCalendarFrom(ReferralType referralType, LocalDate from) throws SQLException {
+    public List<CalendarAppointmentRow> findAppointmentsOfReferralTypeForCalendarFrom(ReferralType referralType, LocalDate from) throws SQLException {
         return appointmentService.findAppointmentsOfReferralTypeForCalendarFrom(referralType, from);
     }
 }

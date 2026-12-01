@@ -1,11 +1,12 @@
-package utils;
+package database.calendar;
 
-import database.CalendarAppointment;
+import database.rows.CalendarAppointmentRow;
 import net.fortuna.ical4j.data.CalendarOutputter;
 import net.fortuna.ical4j.model.Calendar;
 import net.fortuna.ical4j.model.component.VEvent;
 import net.fortuna.ical4j.model.property.Uid;
 import net.fortuna.ical4j.model.property.XProperty;
+import utils.ConsolePrinter;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -17,14 +18,14 @@ public class ICal4jCalendarGateway implements CalendarGateway {
     private static final ZoneId ZONE = ZoneId.of("America/Toronto");
 
     @Override
-    public byte[] generate(String calendarName, List<CalendarAppointment> appointments) {
+    public byte[] generate(String calendarName, List<CalendarAppointmentRow> appointments) {
         Calendar calendar = new Calendar()
                 .withProdId("-//Clinic//Appointments//EN")
                 .withDefaults()
                 .withProperty(new XProperty("X-WR-CALNAME", calendarName))
                 .getFluentTarget();
 
-        for (CalendarAppointment a : appointments) {
+        for (CalendarAppointmentRow a : appointments) {
             VEvent event = new VEvent(
                     a.start().atZone(ZONE).toInstant(),
                     a.end().atZone(ZONE).toInstant(),
@@ -42,7 +43,7 @@ public class ICal4jCalendarGateway implements CalendarGateway {
         }
     }
 
-    private String titleFor(CalendarAppointment a) {
+    private String titleFor(CalendarAppointmentRow a) {
         if (a.referralType() != null) {
             return "Appointment for referral type " + a.referralType();
         }

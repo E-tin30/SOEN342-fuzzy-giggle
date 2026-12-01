@@ -1,7 +1,7 @@
 package services;
 
 import database.DatabaseGateway;
-import database.ProfessionalRow;
+import database.rows.ProfessionalRow;
 import domain.Professional;
 import lombok.RequiredArgsConstructor;
 

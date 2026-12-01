@@ -1,8 +1,8 @@
 package services;
 
-import database.CalendarAppointment;
+import database.rows.CalendarAppointmentRow;
 import lombok.RequiredArgsConstructor;
-import utils.CalendarGateway;
+import database.calendar.CalendarGateway;
 
 import java.util.List;
 
@@ -11,7 +11,7 @@ public class CalendarExportService {
 
     private final CalendarGateway gateway;
 
-    public byte[] export(String calendarName, List<CalendarAppointment> appointments) {
+    public byte[] export(String calendarName, List<CalendarAppointmentRow> appointments) {
         return gateway.generate(calendarName, appointments);
     }
 }

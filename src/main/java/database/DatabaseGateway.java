@@ -1,8 +1,7 @@
 package database;
 
-import domain.Appointment;
+import database.rows.*;
 import domain.Availability;
-import domain.Clinic;
 import domain.ReferralType;
 
 import java.sql.Connection;
@@ -607,8 +606,8 @@ public class DatabaseGateway implements AutoCloseable {
         }
     }
 
-    public List<CalendarAppointment> findAppointmentsOfProfessionalForCalendarFrom(int professionalId, LocalDate from) throws SQLException {
-        List<CalendarAppointment> result = new ArrayList<>();
+    public List<CalendarAppointmentRow> findAppointmentsOfProfessionalForCalendarFrom(int professionalId, LocalDate from) throws SQLException {
+        List<CalendarAppointmentRow> result = new ArrayList<>();
         selectCalendarAppointmentsByProfessional.setInt(1, professionalId);
         selectCalendarAppointmentsByProfessional.setString(2, from.toString());
         try (ResultSet rs = selectCalendarAppointmentsByProfessional.executeQuery()) {
@@ -616,14 +615,14 @@ public class DatabaseGateway implements AutoCloseable {
                 LocalDate date = LocalDate.parse(rs.getString("date"));
                 LocalDateTime start = LocalDateTime.of(date, LocalTime.parse(rs.getString("start_time")));
                 LocalDateTime end = LocalDateTime.of(date, LocalTime.parse(rs.getString("end_time")));
-                result.add(new CalendarAppointment(rs.getInt("id"), start, end, null, null));
+                result.add(new CalendarAppointmentRow(rs.getInt("id"), start, end, null, null));
             }
         }
         return result;
     }
 
-    public List<CalendarAppointment> findAppointmentsOfPatientForCalendarFrom(int patientId, LocalDate from) throws SQLException {
-        List<CalendarAppointment> result = new ArrayList<>();
+    public List<CalendarAppointmentRow> findAppointmentsOfPatientForCalendarFrom(int patientId, LocalDate from) throws SQLException {
+        List<CalendarAppointmentRow> result = new ArrayList<>();
         selectCalendarAppointmentsByPatient.setInt(1, patientId);
         selectCalendarAppointmentsByPatient.setString(2, from.toString());
         try (ResultSet rs = selectCalendarAppointmentsByPatient.executeQuery()) {
@@ -634,14 +633,14 @@ public class DatabaseGateway implements AutoCloseable {
                 String professional = rs.getString("title") + " "
                         + rs.getString("first_name") + " "
                         + rs.getString("last_name");
-                result.add(new CalendarAppointment(rs.getInt("id"), start, end, professional, null));
+                result.add(new CalendarAppointmentRow(rs.getInt("id"), start, end, professional, null));
             }
         }
         return result;
     }
 
-    public List<CalendarAppointment> findAppointmentsOfReferralTypeForCalendarFrom(ReferralType referralType, LocalDate from) throws SQLException {
-        List<CalendarAppointment> result = new ArrayList<>();
+    public List<CalendarAppointmentRow> findAppointmentsOfReferralTypeForCalendarFrom(ReferralType referralType, LocalDate from) throws SQLException {
+        List<CalendarAppointmentRow> result = new ArrayList<>();
         selectCalendarAppointmentsByReferralType.setString(1, referralType.name());
         selectCalendarAppointmentsByReferralType.setString(2, from.toString());
         try (ResultSet rs = selectCalendarAppointmentsByReferralType.executeQuery()) {
@@ -649,7 +648,7 @@ public class DatabaseGateway implements AutoCloseable {
                 LocalDate date = LocalDate.parse(rs.getString("date"));
                 LocalDateTime start = LocalDateTime.of(date, LocalTime.parse(rs.getString("start_time")));
                 LocalDateTime end = LocalDateTime.of(date, LocalTime.parse(rs.getString("end_time")));
-                result.add(new CalendarAppointment(rs.getInt("id"), start, end, null, referralType));
+                result.add(new CalendarAppointmentRow(rs.getInt("id"), start, end, null, referralType));
             }
         }
         return result;

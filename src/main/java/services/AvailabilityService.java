@@ -1,6 +1,6 @@
 package services;
 
-import database.AvailabilityRow;
+import database.rows.AvailabilityRow;
 import database.DatabaseGateway;
 import domain.Availability;
 import domain.DateRange;

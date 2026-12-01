@@ -1,7 +1,7 @@
 package services;
 
 import database.DatabaseGateway;
-import database.WaitlistRow;
+import database.rows.WaitlistRow;
 import domain.Clinic;
 import domain.DateRange;
 import domain.Patient;
