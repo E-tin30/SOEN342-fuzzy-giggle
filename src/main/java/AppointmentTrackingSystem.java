@@ -48,7 +48,6 @@ public class AppointmentTrackingSystem {
                 ProfessionalService professionalService = new ProfessionalService(db);
                 ResourceService resourceService = new ResourceService(db);
                 ServiceCatalogService serviceCatalogService = new ServiceCatalogService(db);
-                SeedService seedService = new SeedService(db, patientService, csvService, serviceCatalogService, resourceService);
                 WaitlistService waitlistService = new WaitlistService(db);
 
                 //controllers
@@ -65,9 +64,6 @@ public class AppointmentTrackingSystem {
                 CalendarExportController calendarExportController = new CalendarExportController(calendarExportService);
 
                 ClinicLoader clinicLoader = new ClinicLoader(clinic, availabilityService, professionalService, serviceCatalogService, resourceService);
-
-                //start by seeding database with demo data if it's empty
-                seedService.seedIfEmpty();
 
                 for (Patient p : patientService.getAllPatients()) {
                     clinic.addPatient(p);
