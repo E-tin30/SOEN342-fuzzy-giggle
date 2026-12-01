@@ -34,6 +34,22 @@ public class ConsolePrinter {
         System.out.println("\n" + message + "\n");
     }
 
+    public static void printUserSelectionMenu() {
+        System.out.println("""
+                What user are you?
+                1. Authorized Clinic Staff
+                2. Physician
+                """);
+    }
+
+    public static void printPhysicianSelectionMenu() {
+        System.out.println("""
+                Are you already in the system?
+                1. Yes
+                2. No
+                """);
+    }
+
     public static void printMainMenu() {
         System.out.print("""
                 
@@ -50,6 +66,19 @@ public class ConsolePrinter {
                 10. Manage the waitlist
                 11. Export to Calendar
                 12. Exit
+                Enter the number of the option you want and press enter: 
+                """);
+    }
+
+    public static void printPhysicianMenu() {
+        System.out.print("""
+                
+                What would you like to do?
+                1. Add availabilities for yourself
+                2. Refer a patient
+                3. Record notes for a consultation
+                4. Export to calendar
+                5. Exit
                 Enter the number of the option you want and press enter: 
                 """);
     }

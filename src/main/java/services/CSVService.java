@@ -72,7 +72,7 @@ public class CSVService {
                         continue;
                     }
 
-                    int professionalId = db.findOrCreateProfessional(firstName, lastName, title, specialization);
+                    int professionalId = db.findOrCreateProfessional(firstName, lastName, title, specialization).getId();
                     if (db.addAvailability(professionalId, date, start, end, isBooked)) {
                         added++;
                     } else {

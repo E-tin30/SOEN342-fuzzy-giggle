@@ -2,6 +2,7 @@ package database;
 
 import database.rows.*;
 import domain.Availability;
+import domain.Professional;
 import domain.ReferralType;
 
 import java.sql.Connection;
@@ -55,7 +56,7 @@ public class DatabaseGateway implements AutoCloseable {
     private final PreparedStatement insertClinic;
     private final PreparedStatement selectClinicCount;
 
-    private final Map<List<String>, Integer> professionalCache = new HashMap<>();
+    private final Map<List<String>, Professional> professionalCache = new HashMap<>();
 
     public DatabaseGateway(String url) throws SQLException {
         conn = DriverManager.getConnection(url);
@@ -160,8 +161,10 @@ public class DatabaseGateway implements AutoCloseable {
             }
 
             findProfessional = conn.prepareStatement(
-                    "SELECT id FROM professional "
-                            + "WHERE first_name=? AND last_name=? AND title=? AND specialization=?");
+                    "SELECT id, first_name, last_name, title, specialization "
+                            + "FROM professional "
+                            + "WHERE first_name=? AND last_name=? AND title=? AND specialization=?"
+            );
             insertProfessional = conn.prepareStatement(
                     "INSERT INTO professional(first_name, last_name, title, specialization) VALUES(?,?,?,?)",
                     Statement.RETURN_GENERATED_KEYS);
@@ -281,10 +284,16 @@ public class DatabaseGateway implements AutoCloseable {
         professionalCache.clear();
     }
 
-    public int findOrCreateProfessional(String firstName, String lastName,
-                                        String title, String specialization) throws SQLException {
+    public Professional findOrCreateProfessional(
+            String firstName,
+            String lastName,
+            String title,
+            String specialization
+    ) throws SQLException {
+
         List<String> key = List.of(firstName, lastName, title, specialization);
-        Integer cached = professionalCache.get(key);
+
+        Professional cached = professionalCache.get(key);
         if (cached != null) {
             return cached;
         }
@@ -293,11 +302,19 @@ public class DatabaseGateway implements AutoCloseable {
         findProfessional.setString(2, lastName);
         findProfessional.setString(3, title);
         findProfessional.setString(4, specialization);
+
         try (ResultSet rs = findProfessional.executeQuery()) {
             if (rs.next()) {
-                int id = rs.getInt(1);
-                professionalCache.put(key, id);
-                return id;
+                Professional professional = new Professional(
+                        rs.getInt("id"),
+                        rs.getString("first_name"),
+                        rs.getString("last_name"),
+                        rs.getString("title"),
+                        rs.getString("specialization")
+                );
+
+                professionalCache.put(key, professional);
+                return professional;
             }
         }
 
@@ -305,12 +322,24 @@ public class DatabaseGateway implements AutoCloseable {
         insertProfessional.setString(2, lastName);
         insertProfessional.setString(3, title);
         insertProfessional.setString(4, specialization);
+
         insertProfessional.executeUpdate();
+
         try (ResultSet keys = insertProfessional.getGeneratedKeys()) {
-            keys.next();
-            int id = keys.getInt(1);
-            professionalCache.put(key, id);
-            return id;
+            if (!keys.next()) {
+                throw new SQLException("Failed to retrieve generated professional ID.");
+            }
+
+            Professional professional = new Professional(
+                    keys.getInt(1),
+                    firstName,
+                    lastName,
+                    title,
+                    specialization
+            );
+
+            professionalCache.put(key, professional);
+            return professional;
         }
     }
 
@@ -399,16 +428,20 @@ public class DatabaseGateway implements AutoCloseable {
         }
     }
 
-    // creates a professional, returns the new id or -1 if it already exists
-    public int addProfessional(String firstName, String lastName, String title, String specialization) throws SQLException {
-        findProfessional.setString(1, firstName);
-        findProfessional.setString(2, lastName);
-        findProfessional.setString(3, title);
-        findProfessional.setString(4, specialization);
-        try (ResultSet rs = findProfessional.executeQuery()) {
-            if (rs.next()) return -1;
-        }
-        return findOrCreateProfessional(firstName, lastName, title, specialization);
+    // creates a professional, returns the professional or returns the one that already exists
+    public Professional addProfessional(
+            String firstName,
+            String lastName,
+            String title,
+            String specialization
+    ) throws SQLException {
+
+        return findOrCreateProfessional(
+                firstName,
+                lastName,
+                title,
+                specialization
+        );
     }
 
     public List<ProfessionalRow> findAllProfessionals() throws SQLException {
@@ -687,6 +720,7 @@ public class DatabaseGateway implements AutoCloseable {
         selectCalendarAppointmentsByPatient.close();
         selectCalendarAppointmentsByReferralType.close();
         insertClinic.close();
+        selectClinicCount.close();
         conn.close();
     }
 }
