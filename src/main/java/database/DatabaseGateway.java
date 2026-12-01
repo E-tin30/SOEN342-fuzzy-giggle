@@ -1,8 +1,8 @@
 package database;
 
-import domain.Appointment;
+import database.rows.*;
 import domain.Availability;
-import domain.Clinic;
+import domain.Professional;
 import domain.ReferralType;
 
 import java.sql.Connection;
@@ -56,7 +56,7 @@ public class DatabaseGateway implements AutoCloseable {
     private final PreparedStatement insertClinic;
     private final PreparedStatement selectClinicCount;
 
-    private final Map<List<String>, Integer> professionalCache = new HashMap<>();
+    private final Map<List<String>, Professional> professionalCache = new HashMap<>();
 
     public DatabaseGateway(String url) throws SQLException {
         conn = DriverManager.getConnection(url);
@@ -161,8 +161,10 @@ public class DatabaseGateway implements AutoCloseable {
             }
 
             findProfessional = conn.prepareStatement(
-                    "SELECT id FROM professional "
-                            + "WHERE first_name=? AND last_name=? AND title=? AND specialization=?");
+                    "SELECT id, first_name, last_name, title, specialization "
+                            + "FROM professional "
+                            + "WHERE first_name=? AND last_name=? AND title=? AND specialization=?"
+            );
             insertProfessional = conn.prepareStatement(
                     "INSERT INTO professional(first_name, last_name, title, specialization) VALUES(?,?,?,?)",
                     Statement.RETURN_GENERATED_KEYS);
@@ -282,10 +284,16 @@ public class DatabaseGateway implements AutoCloseable {
         professionalCache.clear();
     }
 
-    public int findOrCreateProfessional(String firstName, String lastName,
-                                        String title, String specialization) throws SQLException {
+    public Professional findOrCreateProfessional(
+            String firstName,
+            String lastName,
+            String title,
+            String specialization
+    ) throws SQLException {
+
         List<String> key = List.of(firstName, lastName, title, specialization);
-        Integer cached = professionalCache.get(key);
+
+        Professional cached = professionalCache.get(key);
         if (cached != null) {
             return cached;
         }
@@ -294,11 +302,19 @@ public class DatabaseGateway implements AutoCloseable {
         findProfessional.setString(2, lastName);
         findProfessional.setString(3, title);
         findProfessional.setString(4, specialization);
+
         try (ResultSet rs = findProfessional.executeQuery()) {
             if (rs.next()) {
-                int id = rs.getInt(1);
-                professionalCache.put(key, id);
-                return id;
+                Professional professional = new Professional(
+                        rs.getInt("id"),
+                        rs.getString("first_name"),
+                        rs.getString("last_name"),
+                        rs.getString("title"),
+                        rs.getString("specialization")
+                );
+
+                professionalCache.put(key, professional);
+                return professional;
             }
         }
 
@@ -306,12 +322,24 @@ public class DatabaseGateway implements AutoCloseable {
         insertProfessional.setString(2, lastName);
         insertProfessional.setString(3, title);
         insertProfessional.setString(4, specialization);
+
         insertProfessional.executeUpdate();
+
         try (ResultSet keys = insertProfessional.getGeneratedKeys()) {
-            keys.next();
-            int id = keys.getInt(1);
-            professionalCache.put(key, id);
-            return id;
+            if (!keys.next()) {
+                throw new SQLException("Failed to retrieve generated professional ID.");
+            }
+
+            Professional professional = new Professional(
+                    keys.getInt(1),
+                    firstName,
+                    lastName,
+                    title,
+                    specialization
+            );
+
+            professionalCache.put(key, professional);
+            return professional;
         }
     }
 
@@ -400,16 +428,20 @@ public class DatabaseGateway implements AutoCloseable {
         }
     }
 
-    // creates a professional, returns the new id or -1 if it already exists
-    public int addProfessional(String firstName, String lastName, String title, String specialization) throws SQLException {
-        findProfessional.setString(1, firstName);
-        findProfessional.setString(2, lastName);
-        findProfessional.setString(3, title);
-        findProfessional.setString(4, specialization);
-        try (ResultSet rs = findProfessional.executeQuery()) {
-            if (rs.next()) return -1;
-        }
-        return findOrCreateProfessional(firstName, lastName, title, specialization);
+    // creates a professional, returns the professional or returns the one that already exists
+    public Professional addProfessional(
+            String firstName,
+            String lastName,
+            String title,
+            String specialization
+    ) throws SQLException {
+
+        return findOrCreateProfessional(
+                firstName,
+                lastName,
+                title,
+                specialization
+        );
     }
 
     public List<ProfessionalRow> findAllProfessionals() throws SQLException {
@@ -607,8 +639,8 @@ public class DatabaseGateway implements AutoCloseable {
         }
     }
 
-    public List<CalendarAppointment> findAppointmentsOfProfessionalForCalendarFrom(int professionalId, LocalDate from) throws SQLException {
-        List<CalendarAppointment> result = new ArrayList<>();
+    public List<CalendarAppointmentRow> findAppointmentsOfProfessionalForCalendarFrom(int professionalId, LocalDate from) throws SQLException {
+        List<CalendarAppointmentRow> result = new ArrayList<>();
         selectCalendarAppointmentsByProfessional.setInt(1, professionalId);
         selectCalendarAppointmentsByProfessional.setString(2, from.toString());
         try (ResultSet rs = selectCalendarAppointmentsByProfessional.executeQuery()) {
@@ -616,14 +648,14 @@ public class DatabaseGateway implements AutoCloseable {
                 LocalDate date = LocalDate.parse(rs.getString("date"));
                 LocalDateTime start = LocalDateTime.of(date, LocalTime.parse(rs.getString("start_time")));
                 LocalDateTime end = LocalDateTime.of(date, LocalTime.parse(rs.getString("end_time")));
-                result.add(new CalendarAppointment(rs.getInt("id"), start, end, null, null));
+                result.add(new CalendarAppointmentRow(rs.getInt("id"), start, end, null, null));
             }
         }
         return result;
     }
 
-    public List<CalendarAppointment> findAppointmentsOfPatientForCalendarFrom(int patientId, LocalDate from) throws SQLException {
-        List<CalendarAppointment> result = new ArrayList<>();
+    public List<CalendarAppointmentRow> findAppointmentsOfPatientForCalendarFrom(int patientId, LocalDate from) throws SQLException {
+        List<CalendarAppointmentRow> result = new ArrayList<>();
         selectCalendarAppointmentsByPatient.setInt(1, patientId);
         selectCalendarAppointmentsByPatient.setString(2, from.toString());
         try (ResultSet rs = selectCalendarAppointmentsByPatient.executeQuery()) {
@@ -634,14 +666,14 @@ public class DatabaseGateway implements AutoCloseable {
                 String professional = rs.getString("title") + " "
                         + rs.getString("first_name") + " "
                         + rs.getString("last_name");
-                result.add(new CalendarAppointment(rs.getInt("id"), start, end, professional, null));
+                result.add(new CalendarAppointmentRow(rs.getInt("id"), start, end, professional, null));
             }
         }
         return result;
     }
 
-    public List<CalendarAppointment> findAppointmentsOfReferralTypeForCalendarFrom(ReferralType referralType, LocalDate from) throws SQLException {
-        List<CalendarAppointment> result = new ArrayList<>();
+    public List<CalendarAppointmentRow> findAppointmentsOfReferralTypeForCalendarFrom(ReferralType referralType, LocalDate from) throws SQLException {
+        List<CalendarAppointmentRow> result = new ArrayList<>();
         selectCalendarAppointmentsByReferralType.setString(1, referralType.name());
         selectCalendarAppointmentsByReferralType.setString(2, from.toString());
         try (ResultSet rs = selectCalendarAppointmentsByReferralType.executeQuery()) {
@@ -649,7 +681,7 @@ public class DatabaseGateway implements AutoCloseable {
                 LocalDate date = LocalDate.parse(rs.getString("date"));
                 LocalDateTime start = LocalDateTime.of(date, LocalTime.parse(rs.getString("start_time")));
                 LocalDateTime end = LocalDateTime.of(date, LocalTime.parse(rs.getString("end_time")));
-                result.add(new CalendarAppointment(rs.getInt("id"), start, end, null, referralType));
+                result.add(new CalendarAppointmentRow(rs.getInt("id"), start, end, null, referralType));
             }
         }
         return result;
@@ -688,6 +720,7 @@ public class DatabaseGateway implements AutoCloseable {
         selectCalendarAppointmentsByPatient.close();
         selectCalendarAppointmentsByReferralType.close();
         insertClinic.close();
+        selectClinicCount.close();
         conn.close();
     }
 }

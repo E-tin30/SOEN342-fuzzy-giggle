@@ -1,6 +1,6 @@
 package services;
 
-import database.AvailabilityRow;
+import database.rows.AvailabilityRow;
 import database.DatabaseGateway;
 import domain.Availability;
 import domain.DateRange;
@@ -137,7 +137,7 @@ public class AvailabilityService {
                 Professional professional = availability.getProfessional();
                 int professionalId = db.findOrCreateProfessional(
                         professional.getFirstName(), professional.getLastName(),
-                        professional.getTitle(), professional.getSpecialization());
+                        professional.getTitle(), professional.getSpecialization()).getId();
 
                 if (db.addAvailability(professionalId, availability.getDate(),
                         availability.getStart(), availability.getEnd(), availability.isBooked())) {

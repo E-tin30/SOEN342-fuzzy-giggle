@@ -1,7 +1,7 @@
 package services;
 
 import database.DatabaseGateway;
-import database.ResourceRow;
+import database.rows.ResourceRow;
 import domain.Resource;
 import domain.ResourceType;
 import lombok.RequiredArgsConstructor;

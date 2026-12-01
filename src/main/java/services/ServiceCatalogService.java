@@ -1,8 +1,8 @@
 package services;
 
 import database.DatabaseGateway;
-import database.ResourceRow;
-import database.ServiceRow;
+import database.rows.ResourceRow;
+import database.rows.ServiceRow;
 import domain.Professional;
 import domain.Resource;
 import domain.ResourceType;

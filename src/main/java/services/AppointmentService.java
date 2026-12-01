@@ -1,6 +1,6 @@
 package services;
 
-import database.CalendarAppointment;
+import database.rows.CalendarAppointmentRow;
 import database.DatabaseGateway;
 import domain.Appointment;
 import domain.ReferralType;
@@ -26,7 +26,7 @@ public class AppointmentService {
         }
     }
 
-    public List<CalendarAppointment> findAppointmentsOfProfessionalForCalendarFrom(int professionalId, LocalDate from) throws SQLException {
+    public List<CalendarAppointmentRow> findAppointmentsOfProfessionalForCalendarFrom(int professionalId, LocalDate from) throws SQLException {
         db.begin();
         try{
             return db.findAppointmentsOfProfessionalForCalendarFrom(professionalId, from);
@@ -36,7 +36,7 @@ public class AppointmentService {
         }
     }
 
-    public List<CalendarAppointment> findAppointmentsOfPatientForCalendarFrom(int patientId, LocalDate from) throws SQLException{
+    public List<CalendarAppointmentRow> findAppointmentsOfPatientForCalendarFrom(int patientId, LocalDate from) throws SQLException{
         db.begin();
         try{
             return db.findAppointmentsOfPatientForCalendarFrom(patientId, from);
@@ -46,7 +46,7 @@ public class AppointmentService {
         }
     }
 
-    public List<CalendarAppointment> findAppointmentsOfReferralTypeForCalendarFrom(ReferralType referralType, LocalDate from) throws SQLException {
+    public List<CalendarAppointmentRow> findAppointmentsOfReferralTypeForCalendarFrom(ReferralType referralType, LocalDate from) throws SQLException {
         db.begin();
         try{
             return db.findAppointmentsOfReferralTypeForCalendarFrom(referralType, from);

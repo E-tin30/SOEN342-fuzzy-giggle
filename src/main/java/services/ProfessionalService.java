@@ -1,7 +1,7 @@
 package services;
 
 import database.DatabaseGateway;
-import database.ProfessionalRow;
+import database.rows.ProfessionalRow;
 import domain.Professional;
 import lombok.RequiredArgsConstructor;
 
@@ -14,7 +14,7 @@ public class ProfessionalService {
     private final DatabaseGateway db;
 
     // returns false if this professional already exists
-    public boolean registerProfessional(String first, String last, String title, String specialization,
+    public Professional registerProfessional(String first, String last, String title, String specialization,
                                         List<String> serviceNames) throws SQLException {
         if (first == null || last == null || title == null || specialization == null
                 || first.isBlank() || last.isBlank() || title.isBlank() || specialization.isBlank()) {
@@ -22,16 +22,16 @@ public class ProfessionalService {
         }
         db.begin();
         try {
-            int id = db.addProfessional(first, last, title, specialization);
-            if (id < 0) {
+            Professional professional = db.addProfessional(first, last, title, specialization);
+            if (professional == null) {
                 db.rollback();
-                return false;
+                return null;
             }
             for (String name : serviceNames) {
-                db.linkProfessionalToService(id, name);
+                db.linkProfessionalToService(professional.getId(), name);
             }
             db.commit();
-            return true;
+            return professional;
         } catch (Exception e) {
             db.rollback();
             throw e;

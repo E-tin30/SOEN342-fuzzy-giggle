@@ -1,5 +1,5 @@
 import controllers.*;
-import database.CalendarAppointment;
+import database.rows.CalendarAppointmentRow;
 import database.DatabaseGateway;
 import domain.*;
 import domain.pattern.RepetitionPattern;
@@ -7,9 +7,9 @@ import domain.pattern.MonthlyPattern;
 import domain.pattern.WeeklyPattern;
 import domain.pattern.DailyPattern;
 import services.*;
-import utils.CalendarGateway;
+import database.calendar.CalendarGateway;
 import utils.ConsolePrinter;
-import utils.ICal4jCalendarGateway;
+import database.calendar.ICal4jCalendarGateway;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -74,76 +74,143 @@ public class AppointmentTrackingSystem {
                 ConsolePrinter.greeting();
 
                 //Main loop - loops through main menu until the user chooses the exit option.
-                while (true) {
-                    int menuSelection = 0;
-                    do {
-                        ConsolePrinter.printMainMenu();
-                        try {
-                            menuSelection = Integer.parseInt(scanner.nextLine().trim());
-                        } catch (Exception e) {
-                            ConsolePrinter.error("Invalid selection: must be a number.");
-                        }
-                    } while (menuSelection == 0);
+                //select user
+                ConsolePrinter.printUserSelectionMenu();
+                int userSelection = pick("Selection (blank to cancel): ", 2);
+                if(userSelection == 1) { // Clinic staff (authonrized)
+                    while (true) {
+                        int menuSelection = 0;
+                        do {
+                            ConsolePrinter.printMainMenu();
+                            try {
+                                menuSelection = Integer.parseInt(scanner.nextLine().trim());
+                            } catch (Exception e) {
+                                ConsolePrinter.error("Invalid selection - must be a number.");
+                            }
+                        } while (menuSelection == 0);
 
-                    switch (menuSelection) {
-                        case 1 -> searchPatientFlow(appointmentController);
-                        case 2 -> { //Book appointment
-                            try {
-                                clinicLoader.sync();
-                                bookAppointmentFlow(clinic, appointmentController, waitlistController, null);
-                            } catch (Exception e) {
-                                ConsolePrinter.error("Error while trying to book: " + e.getMessage());
+                        switch (menuSelection) {
+                            case 1 -> searchPatientFlow(appointmentController);
+                            case 2 -> { //Book appointment
+                                try {
+                                    clinicLoader.sync();
+                                    bookAppointmentFlow(clinic, appointmentController, waitlistController, null);
+                                } catch (Exception e) {
+                                    ConsolePrinter.error("Error while trying to book: " + e.getMessage());
+                                }
                             }
-                        }
-                        case 3 -> { //Search for availability
-                            try {
-                                clinicLoader.sync();
-                                searchAvailabilityFlow(clinic, availabilityController);
-                            } catch (Exception e) {
-                                ConsolePrinter.error("Error while trying to get the availabilities: " + e.getMessage());
+                            case 3 -> { //Search for availability
+                                try {
+                                    clinicLoader.sync();
+                                    searchAvailabilityFlow(clinic, availabilityController);
+                                } catch (Exception e) {
+                                    ConsolePrinter.error("Error while trying to get the availabilities: " + e.getMessage());
+                                }
                             }
-                        }
-                        case 4 -> { //make availability for professional
-                            try {
-                                clinicLoader.sync();
-                                makeAvailabilityFlow(clinic, availabilityController);
-                            } catch (Exception e) {
-                                ConsolePrinter.error("Error while creating availability: " + e.getMessage());
+                            case 4 -> { //make availability for professional
+                                try {
+                                    clinicLoader.sync();
+                                    makeAvailabilityFlow(clinic, availabilityController, null);
+                                } catch (Exception e) {
+                                    ConsolePrinter.error("Error while creating availability: " + e.getMessage());
+                                }
                             }
-                        }
-                        case 5 -> {
-                            //import from csv
-                            System.out.print("Insert the path to the CSV file from which you want to add availabilities: ");
-                            Path file = Path.of(scanner.nextLine().trim());
-                            try {
-                                csvService.importAvailabilitiesFromCSV(file);
-                            } catch (Exception e) {
-                                ConsolePrinter.error("Unable to add availabilities.");
+                            case 5 -> {
+                                //import from csv
+                                System.out.print("Insert the path to the CSV file from which you want to add availabilities: ");
+                                Path file = Path.of(scanner.nextLine().trim());
+                                try {
+                                    csvService.importAvailabilitiesFromCSV(file);
+                                } catch (Exception e) {
+                                    ConsolePrinter.error("Unable to add availabilities.");
+                                }
                             }
-                        }
-                        case 6 -> {
-                            //export availabilities to CSV
-                            System.out.print("Path of the CSV file to create: ");
-                            Path file = Path.of(scanner.nextLine().trim());
-                            try {
-                                csvService.exportAvailabilitiesToCSV(file);
-                            } catch (Exception e) {
-                                ConsolePrinter.error("Unable to export availabilities to CSV.");
+                            case 6 -> {
+                                //export availabilities to CSV
+                                System.out.print("Path of the CSV file to create: ");
+                                Path file = Path.of(scanner.nextLine().trim());
+                                try {
+                                    csvService.exportAvailabilitiesToCSV(file);
+                                } catch (Exception e) {
+                                    ConsolePrinter.error("Unable to export availabilities to CSV.");
+                                }
                             }
+                            case 7 -> registerPatientFlow(patientController); // register patient
+                            case 8 -> registerProfessionalFlow(clinic, professionalController, clinicLoader); // register professional
+                            case 9 -> addResourceFlow(resourceController, clinicLoader); // add resource
+                            case 10 -> waitlistMenuFlow(clinic, appointmentController, waitlistController, clinicLoader);
+                            case 11 -> exportToCalendarFlow(appointmentController, clinic, calendarExportController, null);
+                            case 12 -> { //exit
+                                scanner.close();
+                                ConsolePrinter.goodbye();
+                                System.exit(0);
+                                return;
+                            }
+                            default -> ConsolePrinter.error("Invalid menu selection - not a valid number.");
                         }
-                        case 7 -> registerPatientFlow(patientController); // register patient
-                        case 8 -> registerProfessionalFlow(clinic, professionalController, clinicLoader); // register professional
-                        case 9 -> addResourceFlow(resourceController, clinicLoader); // add resource
-                        case 10 -> waitlistMenuFlow(clinic, appointmentController, waitlistController, clinicLoader);
-                        case 11 -> exportToCalendarFlow(appointmentController, clinic, calendarExportController);
-                        case 12 -> { //exit
-                            scanner.close();
-                            ConsolePrinter.goodbye();
-                            System.exit(0);
-                            return;
-                        }
-                        default -> ConsolePrinter.error("Invalid menu selection: not a valid number.");
                     }
+                } else if (userSelection == 2) { //physician
+                    Professional currentPhysician = null;
+                    //selection of exact physician
+                    ConsolePrinter.printPhysicianSelectionMenu();
+                    userSelection = pick("Selection (blank to cancel): ", 2);
+                    if(userSelection == 1) { // already in system
+                        currentPhysician = selectProfessional(clinic);
+                    } else if(userSelection == 2) { // add new physician
+                        currentPhysician = registerProfessionalFlow(clinic, professionalController, clinicLoader);
+                    } else {
+                        ConsolePrinter.error("Not a valid choice, thanks for trying. Goodbye.");
+                        System.exit(1);
+                    }
+                    if(currentPhysician == null) { //extra check to make sure there is a physician
+                        ConsolePrinter.error("Not a valid choice, thanks for trying. Goodbye.");
+                        System.exit(1);
+                    }
+
+                    //main menu loop for physician
+                    while(true) {
+                        int menuSelection = 0;
+                        do {
+                            ConsolePrinter.printPhysicianMenu();
+                            try {
+                                menuSelection = Integer.parseInt(scanner.nextLine().trim());
+                            } catch (Exception e) {
+                                ConsolePrinter.error("Invalid selection - must be a number.");
+                            }
+                        } while (menuSelection == 0);
+
+                        switch (menuSelection) {
+                            case 1 -> { //Add availabilities for yourself
+                                try {
+                                    clinicLoader.sync();
+                                    makeAvailabilityFlow(clinic, availabilityController, currentPhysician);
+                                } catch (Exception e) {
+                                    ConsolePrinter.error("Error while creating availability: " + e.getMessage());
+                                }
+                            }
+                            case 2 -> { //Refer a patient
+                                //TODO: @Zayden
+                            }
+                            case 3 -> { //Record notes for a consultation
+                                //TODO: @Zayden since this is part of managing an appointment
+                                //choose appointment
+                                //add in additionalNotes
+                            }
+                            case 4 -> { //Export to calendar
+                                exportToCalendarFlow(appointmentController, clinic, calendarExportController, currentPhysician);
+                            }
+                            case 5 -> { //exit
+                                scanner.close();
+                                ConsolePrinter.goodbye();
+                                System.exit(0);
+                                return;
+                            }
+                            default -> ConsolePrinter.error("Invalid menu selection: not a valid number.");
+                        }
+                    }
+                } else {
+                    ConsolePrinter.error("Not a valid user, please try again another time. Goodbye.");
+                    System.exit(1);
                 }
             }
         } catch (Exception e) {
@@ -181,7 +248,6 @@ public class AppointmentTrackingSystem {
     }
 
     // case 1
-
     private static List<Patient> searchPatientFlow(AppointmentController controller) {
         ConsolePrinter.printSearchCriterion();
         int criterion;
@@ -223,7 +289,6 @@ public class AppointmentTrackingSystem {
     }
 
     // case 2
-
     private static boolean bookAppointmentFlow(Clinic clinic, AppointmentController controller, WaitlistController waitlistController, Patient preselected) {
         // 1. find and select the patient
         Patient patient = preselected;
@@ -324,7 +389,6 @@ public class AppointmentTrackingSystem {
     }
 
     // case 3
-
     private static void searchAvailabilityFlow(Clinic clinic, AvailabilityController controller) {
         // optional service filter
         Service service = null;
@@ -359,9 +423,9 @@ public class AppointmentTrackingSystem {
     }
 
     //case 4
-    private static void makeAvailabilityFlow(Clinic clinic, AvailabilityController controller)
+    private static void makeAvailabilityFlow(Clinic clinic, AvailabilityController controller, Professional professional)
             throws java.sql.SQLException {
-        Professional professional = selectProfessional(clinic);
+        if(professional == null) professional = selectProfessional(clinic);
         if (professional == null) return;
 
         System.out.println("""
@@ -452,7 +516,6 @@ public class AppointmentTrackingSystem {
                 return new WeeklyPattern(daysOfTheWeek);
             }
 
-
             case 2 -> {
                 String inputDaysOfTheMonth = ask("Days of month (1-31, comma-separated): ");
                 if (inputDaysOfTheMonth.isBlank()) return null;
@@ -530,12 +593,13 @@ public class AppointmentTrackingSystem {
     }
 
     // case 8
-    private static void registerProfessionalFlow(Clinic clinic, ProfessionalController controller, ClinicLoader clinicLoader) {
+    private static Professional registerProfessionalFlow(Clinic clinic, ProfessionalController controller, ClinicLoader clinicLoader) {
         String first = ask("First name (blank to cancel): ");
-        if (first.isEmpty()) return;
+        if (first.isEmpty()) return null;
         String last = ask("Last name: ");
         String title = ask("Title (e.g. Dr.): ");
         String specialization = ask("Specialization: ");
+        Professional professional = null;
 
         try {
             List<String> serviceNames = new ArrayList<>();
@@ -585,8 +649,8 @@ public class AppointmentTrackingSystem {
                 }
             }
 
-            boolean registered = controller.registerProfessional(first, last, title, specialization, serviceNames);
-            if (registered) {
+            professional = controller.registerProfessional(first, last, title, specialization, serviceNames);
+            if (professional != null) {
                 clinicLoader.sync();
                 System.out.println("Professional registered.");
             } else {
@@ -599,6 +663,7 @@ public class AppointmentTrackingSystem {
         } catch (java.sql.SQLException e) {
             ConsolePrinter.error("Could not register the professional: " + e.getMessage());
         }
+        return professional;
     }
 
     // case 9
@@ -782,19 +847,22 @@ public class AppointmentTrackingSystem {
     }
 
     //case 11
-    private static boolean exportToCalendarFlow(AppointmentController appointmentController, Clinic clinic, CalendarExportController calendarExportController) {
+    private static boolean exportToCalendarFlow(AppointmentController appointmentController, Clinic clinic, CalendarExportController calendarExportController, Professional professional) {
         try {
-            int choice = pick("""
+            int choice;
+            if(professional == null) {
+                choice = pick("""
                     Would you like to export to .ics for...
                     1. Patient
                     2. Professional
                     3. Referral
                     Enter the option you want (number, blank to cancel): 
                     """, 3);
-            if (choice < 0) return false;
+                if (choice < 0) return false;
+            } else choice = 2;
             LocalDate from = askDate("From date (yyyy-mm-dd, blank for today): ");
             if (from == null) from = LocalDate.now();
-            List<CalendarAppointment> appointments = null;
+            List<CalendarAppointmentRow> appointments = null;
             switch (choice) {
                 case 1 -> {
                     // 1. find and select the patient
@@ -808,11 +876,13 @@ public class AppointmentTrackingSystem {
                 }
                 case 2 -> {
                     // 1. find and select professional
-                    List<Professional> professionals = clinic.getProfessionals();
-                    ConsolePrinter.printProfessionals(professionals);
-                    int pr = pick("Choose a professional (number, blank for any): ", professionals.size());
-                    if (pr < 0) return false;
-                    Professional professional = professionals.get(pr);
+                    if(professional == null) {
+                        List<Professional> professionals = clinic.getProfessionals();
+                        ConsolePrinter.printProfessionals(professionals);
+                        int pr = pick("Choose a professional (number, blank for any): ", professionals.size());
+                        if (pr < 0) return false;
+                        professional = professionals.get(pr);
+                    }
                     // 2. get appointments for professional
                     appointments = appointmentController.findAppointmentsOfProfessionalForCalendarFrom(professional.getId(), from);
                 }

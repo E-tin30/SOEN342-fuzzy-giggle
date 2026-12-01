@@ -1,5 +1,6 @@
 package controllers;
 
+import domain.Professional;
 import lombok.RequiredArgsConstructor;
 import services.ProfessionalService;
 import services.ServiceCatalogService;
@@ -12,7 +13,7 @@ public class ProfessionalController {
     private final ProfessionalService professionalService;
     private final ServiceCatalogService serviceCatalogService;
 
-    public boolean registerProfessional(String first, String last, String title, String specialization, List<String> serviceNames) throws SQLException {
+    public Professional registerProfessional(String first, String last, String title, String specialization, List<String> serviceNames) throws SQLException {
         return professionalService.registerProfessional(first, last, title, specialization, serviceNames);
     }
 
