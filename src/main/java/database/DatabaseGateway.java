@@ -1,10 +1,5 @@
 package database;
 
-import database.rows.*;
-import domain.Availability;
-import domain.Professional;
-import domain.ReferralType;
-
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -19,6 +14,18 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+
+import database.rows.AppointmentRow;
+import database.rows.AvailabilityRow;
+import database.rows.CalendarAppointmentRow;
+import database.rows.PatientRow;
+import database.rows.ProfessionalRow;
+import database.rows.ResourceRow;
+import database.rows.ServiceRow;
+import database.rows.WaitlistRow;
+import domain.Availability;
+import domain.Professional;
+import domain.ReferralType;
 
 //This class is the only one to have SQL statements. It controls the access to the database
 public class DatabaseGateway implements AutoCloseable {
@@ -145,7 +152,8 @@ public class DatabaseGateway implements AutoCloseable {
                             start_time TEXT NOT NULL,
                             end_time TEXT NOT NULL,
                             status TEXT NOT NULL DEFAULT 'PENDING'
-                                CHECK (status IN ('PENDING', 'CONFIRMED', 'CANCELLED'))
+                                CHECK (status IN ('PENDING', 'CONFIRMED','CHECKED_IN', 'COMPLETED', 'CANCELLED')),
+                            additional_notes TEXT NOT NULL DEFAULT ''
                         )""");
                 st.execute("""
                         CREATE TABLE IF NOT EXISTS clinic (
@@ -170,8 +178,8 @@ public class DatabaseGateway implements AutoCloseable {
                     "INSERT INTO professional(first_name, last_name, title, specialization) VALUES(?,?,?,?)",
                     Statement.RETURN_GENERATED_KEYS);
             insertAvailability = conn.prepareStatement(
-                    "INSERT OR IGNORE INTO availability(date, start_time, end_time, professional_id, is_booked) "
-                            + "VALUES(?,?,?,?,?)");
+                "INSERT OR IGNORE INTO availability(date, start_time, end_time, professional_id, is_booked) "
+                        + "VALUES(?,?,?,?,?)");
             removeAvailability = conn.prepareStatement(
                     "DELETE FROM availability WHERE professional_id = ? AND date = ? AND start_time = ?");
             selectAllAvailabilities = conn.prepareStatement("""
@@ -233,12 +241,14 @@ public class DatabaseGateway implements AutoCloseable {
             updateWaitlistPriority = conn.prepareStatement("UPDATE waitlist_entry SET priority = ? WHERE id = ?");
             updateWaitlistStatus = conn.prepareStatement("UPDATE waitlist_entry SET status = ? WHERE id = ?");
             insertAppointment = conn.prepareStatement(
-                    "INSERT OR IGNORE INTO appointment(professional_id, patient_id, service_id, referral_id, "
-                            + "clinic_id, date, start_time, end_time, status) "
-                            + "SELECT ?, ?, id, ?, ?, ?, ?, ?, ? FROM service WHERE name = ?", Statement.RETURN_GENERATED_KEYS);
+                "INSERT OR IGNORE INTO appointment(professional_id, patient_id, service_id, referral_id, "
+                        + "clinic_id, date, start_time, end_time, status, additional_notes) "
+                        + "SELECT ?, ?, id, ?, ?, ?, ?, ?, ?, ? FROM service WHERE name = ?",
+                Statement.RETURN_GENERATED_KEYS);
             selectAllAppointments = conn.prepareStatement("""
                     SELECT a.id, a.professional_id, a.patient_id, s.name AS service_name,
-                           a.referral_id, a.clinic_id, a.date, a.start_time, a.end_time, a.status
+                        a.referral_id, a.clinic_id, a.date, a.start_time, a.end_time,
+                        a.status, a.additional_notes
                     FROM appointment a
                     JOIN service s ON s.id = a.service_id
                     ORDER BY a.date, a.start_time
@@ -604,9 +614,9 @@ public class DatabaseGateway implements AutoCloseable {
 
     //Appointments
     public int addAppointment(int professionalId, int patientId, String serviceName,
-                              Integer referralId, Integer clinicId,
-                              LocalDate date, LocalTime start, LocalTime end,
-                              String status) throws SQLException {
+                          Integer referralId, Integer clinicId,
+                          LocalDate date, LocalTime start, LocalTime end,
+                          String status, String additionalNotes) throws SQLException {
         insertAppointment.setInt(1, professionalId);
         insertAppointment.setInt(2, patientId);
         if (referralId == null) {
@@ -623,7 +633,8 @@ public class DatabaseGateway implements AutoCloseable {
         insertAppointment.setString(6, start.toString());
         insertAppointment.setString(7, end.toString());
         insertAppointment.setString(8, status);
-        insertAppointment.setString(9, serviceName);
+        insertAppointment.setString(9, additionalNotes);
+        insertAppointment.setString(10, serviceName);
         if (insertAppointment.executeUpdate() == 0) return -1;
         try (ResultSet keys = insertAppointment.getGeneratedKeys()) {
             keys.next();
@@ -645,7 +656,8 @@ public class DatabaseGateway implements AutoCloseable {
                         rs.getString("date"),
                         rs.getString("start_time"),
                         rs.getString("end_time"),
-                        rs.getString("status")));
+                        rs.getString("status"),
+                        rs.getString("additional_notes")));
             }
         }
         return rows;

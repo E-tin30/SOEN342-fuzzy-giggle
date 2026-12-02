@@ -1,5 +1,11 @@
 package services;
 
+import java.sql.SQLException;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.HashSet;
+import java.util.Set;
+
 import database.rows.AppointmentRow;
 import domain.Appointment;
 import domain.AppointmentStatus;
@@ -9,12 +15,6 @@ import domain.Patient;
 import domain.Professional;
 import domain.Resource;
 import domain.Service;
-
-import java.sql.SQLException;
-import java.time.LocalDate;
-import java.time.LocalTime;
-import java.util.HashSet;
-import java.util.Set;
 
 /**
  * Copies the professionals, services and availabilities stored in the database into the Clinic (the in-memory model).
@@ -112,6 +112,7 @@ public class ClinicLoader {
             Appointment appointment = new Appointment(professional, patient, null, clinic, service, date, start, end);
             appointment.setId(row.id());
             appointment.setStatus(AppointmentStatus.valueOf(row.status()));
+            appointment.setAdditionalNotes(row.additionalNotes());
 
             for (Availability slot : professional.getAvailabilities()) {
                 if (slot.isBooked() && slot.getDate().equals(date)

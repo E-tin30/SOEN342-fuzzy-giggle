@@ -1,16 +1,16 @@
 package services;
 
+import java.sql.SQLException;
+import java.time.LocalDate;
+import java.util.List;
+
+import database.DatabaseGateway;
 import database.rows.AppointmentRow;
 import database.rows.CalendarAppointmentRow;
-import database.DatabaseGateway;
 import domain.Appointment;
 import domain.Availability;
 import domain.ReferralType;
 import lombok.RequiredArgsConstructor;
-
-import java.sql.SQLException;
-import java.time.LocalDate;
-import java.util.List;
 
 @RequiredArgsConstructor
 public class AppointmentService {
@@ -49,7 +49,7 @@ public class AppointmentService {
 
     // helpers
     private void insert(Appointment a) throws SQLException {
-        int id = db.addAppointment(a.getProfessional().getId(), a.getPatient().getId(), a.getService().getName(), a.getReferral().getId(), a.getClinic().getId(), a.getDate(), a.getStart(), a.getEnd(), a.getStatus().toString());
+        int id = db.addAppointment(a.getProfessional().getId(), a.getPatient().getId(), a.getService().getName(), a.getReferral().getId(), a.getClinic().getId(), a.getDate(), a.getStart(), a.getEnd(), a.getStatus().toString(), a.getAdditionalNotes());
         if (id == -1) throw new SQLException("Could not save the appointment");
         a.setId(id);
     }
