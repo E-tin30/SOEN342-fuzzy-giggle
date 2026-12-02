@@ -167,20 +167,16 @@ public class AvailabilityService {
         }
     }
 
-    public Availability bookSlot(Availability original, LocalTime bStart, LocalTime bEnd) throws SQLException {
+    public void bookSlotInDb(Availability original, LocalTime bStart, LocalTime bEnd) throws SQLException {
         Professional p = original.getProfessional();
-        db.begin();
-        try {
-            if (!db.removeAvailability(original)) throw new IllegalStateException("Availability not in database");
-            insertOrFail(p.getId(), original.getDate(), bStart, bEnd, true);
-            if (bStart.isAfter(original.getStart())) insertOrFail(p.getId(), original.getDate(), original.getStart(), bStart, false);
-            if (bEnd.isBefore(original.getEnd())) insertOrFail(p.getId(), original.getDate(), bEnd, original.getEnd(), false);
-            db.commit();
-        } catch (Exception e) {
-            db.rollback();
-            throw e;
-        }
-        // mirror the db in memory (see Professional below)
+        if (!db.removeAvailability(original)) throw new IllegalStateException("Availability not in database");
+        insertOrFail(p.getId(), original.getDate(), bStart, bEnd, true);
+        if (bStart.isAfter(original.getStart())) insertOrFail(p.getId(), original.getDate(), original.getStart(), bStart, false);
+        if (bEnd.isBefore(original.getEnd())) insertOrFail(p.getId(), original.getDate(), bEnd, original.getEnd(), false);
+    }
+
+    public Availability bookSlotInMemory(Availability original, LocalTime bStart, LocalTime bEnd) {
+        Professional p = original.getProfessional();
         p.removeAvailability(original);
         Availability booked = new Availability(p, original.getDate(), bStart, bEnd, true);
         p.addAvailability(booked);

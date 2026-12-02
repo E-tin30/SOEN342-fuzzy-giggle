@@ -9,6 +9,7 @@ import lombok.Setter;
 
 @Getter
 public class Appointment {
+    @Setter private int id; // set by db
     private final Professional professional;
     private final Patient patient;
     private final Referral referral;

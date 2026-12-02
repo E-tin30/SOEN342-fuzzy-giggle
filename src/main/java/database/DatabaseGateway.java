@@ -50,6 +50,7 @@ public class DatabaseGateway implements AutoCloseable {
     private final PreparedStatement updateWaitlistPriority;
     private final PreparedStatement updateWaitlistStatus;
     private final PreparedStatement insertAppointment;
+    private final PreparedStatement selectAllAppointments;
     private final PreparedStatement selectCalendarAppointmentsByProfessional;
     private final PreparedStatement selectCalendarAppointmentsByPatient;
     private final PreparedStatement selectCalendarAppointmentsByReferralType;
@@ -234,7 +235,14 @@ public class DatabaseGateway implements AutoCloseable {
             insertAppointment = conn.prepareStatement(
                     "INSERT OR IGNORE INTO appointment(professional_id, patient_id, service_id, referral_id, "
                             + "clinic_id, date, start_time, end_time, status) "
-                            + "SELECT ?, ?, id, ?, ?, ?, ?, ?, ? FROM service WHERE name = ?");
+                            + "SELECT ?, ?, id, ?, ?, ?, ?, ?, ? FROM service WHERE name = ?", Statement.RETURN_GENERATED_KEYS);
+            selectAllAppointments = conn.prepareStatement("""
+                    SELECT a.id, a.professional_id, a.patient_id, s.name AS service_name,
+                           a.referral_id, a.clinic_id, a.date, a.start_time, a.end_time, a.status
+                    FROM appointment a
+                    JOIN service s ON s.id = a.service_id
+                    ORDER BY a.date, a.start_time
+                    """);
             selectCalendarAppointmentsByProfessional = conn.prepareStatement("""
                     SELECT id, date, start_time, end_time
                     FROM appointment
@@ -623,6 +631,26 @@ public class DatabaseGateway implements AutoCloseable {
         }
     }
 
+    public List<AppointmentRow> findAllAppointments() throws SQLException {
+        List<AppointmentRow> rows = new ArrayList<>();
+        try (ResultSet rs = selectAllAppointments.executeQuery()) {
+            while (rs.next()) {
+                rows.add(new AppointmentRow(
+                        rs.getInt("id"),
+                        rs.getInt("professional_id"),
+                        rs.getInt("patient_id"),
+                        rs.getString("service_name"),
+                        (Integer) rs.getObject("referral_id"),
+                        (Integer) rs.getObject("clinic_id"),
+                        rs.getString("date"),
+                        rs.getString("start_time"),
+                        rs.getString("end_time"),
+                        rs.getString("status")));
+            }
+        }
+        return rows;
+    }
+
     public int addClinic(String name, String location) throws SQLException {
         insertClinic.setString(1, name);
         insertClinic.setString(2, location);
@@ -716,6 +744,7 @@ public class DatabaseGateway implements AutoCloseable {
         updateWaitlistPriority.close();
         updateWaitlistStatus.close();
         insertAppointment.close();
+        selectAllAppointments.close();
         selectCalendarAppointmentsByProfessional.close();
         selectCalendarAppointmentsByPatient.close();
         selectCalendarAppointmentsByReferralType.close();
