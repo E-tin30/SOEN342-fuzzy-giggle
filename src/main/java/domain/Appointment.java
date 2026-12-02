@@ -40,6 +40,14 @@ public class Appointment {
         setStatus(AppointmentStatus.CONFIRMED);
     }
 
+    public void checkInAppointment() {
+        setStatus(AppointmentStatus.CHECKED_IN);
+    }
+
+    public void completeAppointment() {
+        setStatus(AppointmentStatus.COMPLETED);
+    }
+    
     public void cancelAppointment() {
         setStatus(AppointmentStatus.CANCELLED);
     }
