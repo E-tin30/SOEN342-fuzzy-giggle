@@ -55,32 +55,14 @@ public class AppointmentService {
     }
 
     public List<CalendarAppointmentRow> findAppointmentsOfProfessionalForCalendarFrom(int professionalId, LocalDate from) throws SQLException {
-        db.begin();
-        try{
-            return db.findAppointmentsOfProfessionalForCalendarFrom(professionalId, from);
-        } catch (SQLException e) {
-            db.rollback();
-            throw e;
-        }
+        return db.findAppointmentsOfProfessionalForCalendarFrom(professionalId, from);
     }
 
     public List<CalendarAppointmentRow> findAppointmentsOfPatientForCalendarFrom(int patientId, LocalDate from) throws SQLException{
-        db.begin();
-        try{
-            return db.findAppointmentsOfPatientForCalendarFrom(patientId, from);
-        } catch (SQLException e) {
-            db.rollback();
-            throw e;
-        }
+        return db.findAppointmentsOfPatientForCalendarFrom(patientId, from);
     }
 
     public List<CalendarAppointmentRow> findAppointmentsOfReferralTypeForCalendarFrom(ReferralType referralType, LocalDate from) throws SQLException {
-        db.begin();
-        try{
-            return db.findAppointmentsOfReferralTypeForCalendarFrom(referralType, from);
-        } catch (SQLException e) {
-            db.rollback();
-            throw e;
-        }
+        return db.findAppointmentsOfReferralTypeForCalendarFrom(referralType, from);
     }
 }
