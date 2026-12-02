@@ -41,8 +41,8 @@ public class AppointmentTrackingSystem {
                 ActivityLog activityLog = new ActivityLog();
 
                 //services
-                AppointmentService appointmentService = new AppointmentService(db);
                 AvailabilityService availabilityService = new AvailabilityService(db);
+                AppointmentService appointmentService = new AppointmentService(db, availabilityService);
                 CSVService csvService = new CSVService(db);
                 PatientService patientService = new PatientService(db);
                 ProfessionalService professionalService = new ProfessionalService(db);
@@ -51,7 +51,7 @@ public class AppointmentTrackingSystem {
                 WaitlistService waitlistService = new WaitlistService(db);
 
                 //controllers
-                AppointmentController appointmentController = new AppointmentController(clinic, activityLog, availabilityService, appointmentService);
+                AppointmentController appointmentController = new AppointmentController(clinic, activityLog, appointmentService);
                 AvailabilityController availabilityController = new AvailabilityController(clinic, availabilityService);
                 PatientController patientController = new PatientController(clinic, patientService);
                 ProfessionalController professionalController = new ProfessionalController(professionalService, serviceCatalogService);
@@ -63,7 +63,7 @@ public class AppointmentTrackingSystem {
                 CalendarExportService calendarExportService = new CalendarExportService(calendarGateway);
                 CalendarExportController calendarExportController = new CalendarExportController(calendarExportService);
 
-                ClinicLoader clinicLoader = new ClinicLoader(clinic, availabilityService, professionalService, serviceCatalogService, resourceService);
+                ClinicLoader clinicLoader = new ClinicLoader(clinic, availabilityService, professionalService, serviceCatalogService, resourceService, appointmentService);
 
                 for (Patient p : patientService.getAllPatients()) {
                     clinic.addPatient(p);

@@ -8,7 +8,6 @@ import java.util.List;
 import database.rows.CalendarAppointmentRow;
 import domain.*;
 import lombok.RequiredArgsConstructor;
-import services.AvailabilityService;
 import services.AppointmentService;
 import utils.ConsolePrinter;
 
@@ -19,7 +18,6 @@ public class AppointmentController {
     private Patient currentPatient;
     private Service currentService;
     private Referral currentReferral;
-    private final AvailabilityService availabilityService;
     private final AppointmentService appointmentService;
 
     // forward to clinic
@@ -86,8 +84,7 @@ public class AppointmentController {
 
         Availability booked;
         try {
-            booked = availabilityService.bookSlot(availability, start, start.plusMinutes(currentService.getDurationMinutes()));
-            appointmentService.save(appointment);
+            booked = appointmentService.bookAndSave(availability, appointment);
         } catch (SQLException | RuntimeException e) {
             availability.getAppointments().remove(appointment); // nothing was saved, so undo
             ConsolePrinter.error("Could not book the appointment: " + e.getMessage());

@@ -1,12 +1,18 @@
 package services;
 
+import database.rows.AppointmentRow;
+import domain.Appointment;
+import domain.AppointmentStatus;
 import domain.Availability;
 import domain.Clinic;
+import domain.Patient;
 import domain.Professional;
 import domain.Resource;
 import domain.Service;
 
 import java.sql.SQLException;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -21,22 +27,37 @@ public class ClinicLoader {
     private final ProfessionalService professionalService;
     private final ServiceCatalogService serviceCatalogService;
     private final ResourceService resourceService;
+    private final AppointmentService appointmentService;
 
     // slots already copied into the clinic (professional id | date | start | end)
     private final Set<String> loaded = new HashSet<>();
 
-    public ClinicLoader(Clinic clinic, AvailabilityService availabilityService, ProfessionalService professionalService, 
-                            ServiceCatalogService serviceCatalogService, ResourceService resourceService) {
+    public ClinicLoader(Clinic clinic, AvailabilityService availabilityService, ProfessionalService professionalService, ServiceCatalogService serviceCatalogService, ResourceService resourceService, AppointmentService appointmentService) {
         this.clinic = clinic;
         this.availabilityService = availabilityService;
         this.professionalService = professionalService;
         this.serviceCatalogService = serviceCatalogService;
         this.resourceService = resourceService;
+        this.appointmentService = appointmentService;
     }
 
     private Professional findProfessional(int id) {
         for (Professional p : clinic.getProfessionals()) {
             if (p.getId() == id) return p;
+        }
+        return null;
+    }
+
+    private Patient findPatient(int id) {
+        for (Patient p : clinic.getPatients()) {
+            if (p.getId() == id) return p;
+        }
+        return null;
+    }
+
+    private Service findService(String name) {
+        for (Service s : clinic.getOfferedServices()) {
+            if (s.getName().equals(name)) return s;
         }
         return null;
     }
@@ -73,6 +94,36 @@ public class ClinicLoader {
         clinic.addProfessional(professional);
     }
 
+    // puts the saved appointments back in the clinic, in their patient and in their booked slot
+    private void loadAppointments() throws SQLException {
+        for (AppointmentRow row : appointmentService.getAllAppointments()) {
+            boolean alreadyPresent = clinic.getAppointments().stream().anyMatch(a -> a.getId() == row.id());
+            if (alreadyPresent) continue;
+
+            Professional professional = findProfessional(row.professionalId());
+            Patient patient = findPatient(row.patientId());
+            Service service = findService(row.serviceName());
+            if (professional == null || patient == null || service == null) continue; // can't rebuild it without them
+
+            LocalDate date = LocalDate.parse(row.date());
+            LocalTime start = LocalTime.parse(row.startTime());
+            LocalTime end = LocalTime.parse(row.endTime());
+
+            Appointment appointment = new Appointment(professional, patient, null, clinic, service, date, start, end);
+            appointment.setId(row.id());
+            appointment.setStatus(AppointmentStatus.valueOf(row.status()));
+
+            for (Availability slot : professional.getAvailabilities()) {
+                if (slot.isBooked() && slot.getDate().equals(date)
+                        && slot.getStart().equals(start) && slot.getEnd().equals(end)) {
+                    slot.getAppointments().add(appointment);
+                }
+            }
+            patient.addAppointment(appointment);
+            clinic.addAppointment(appointment);
+        }
+    }
+
     public void sync() throws SQLException {
         loadServices();
         loadResources();
@@ -105,5 +156,7 @@ public class ClinicLoader {
                 }
             }
         }
+        
+        loadAppointments();
     }
 }
