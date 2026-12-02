@@ -20,6 +20,8 @@ public class Appointment {
     private final LocalTime end;
     @Setter
     private AppointmentStatus status = AppointmentStatus.PENDING;
+    @Setter
+    private String additionalNotes = "";
 
     public Appointment(Professional professional, Patient patient, Referral referral, Clinic clinic, Service service, LocalDate date, LocalTime start, LocalTime end) {
         this.professional = professional;
@@ -47,7 +49,7 @@ public class Appointment {
     public void completeAppointment() {
         setStatus(AppointmentStatus.COMPLETED);
     }
-    
+
     public void cancelAppointment() {
         setStatus(AppointmentStatus.CANCELLED);
     }
