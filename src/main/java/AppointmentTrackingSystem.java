@@ -327,7 +327,7 @@ public class AppointmentTrackingSystem {
             try {
                 options = controller.provideReferral(referral);
             } catch (IllegalArgumentException i) {
-                ConsolePrinter.error(e.getMessage());
+                ConsolePrinter.error(i.getMessage());
                 return false;
             }
         }
