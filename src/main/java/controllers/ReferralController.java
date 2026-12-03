@@ -1,9 +1,12 @@
 package controllers;
 
+import domain.Clinic;
 import domain.Patient;
 import domain.Professional;
 import domain.Referral;
 import domain.ReferralType;
+import domain.Service;
+
 import lombok.RequiredArgsConstructor;
 import services.ReferralService;
 
@@ -23,5 +26,13 @@ public class ReferralController {
             throw new IllegalArgumentException("Patient can't be null");
         }
         return List.copyOf(patient.getReferrals()); //Returned an IMMUTABLE list of referrals
+    }
+
+    public List<Referral> getEligibleReferrals(Clinic clinic, Patient patient, Service service) {
+        return getPatientReferrals(patient).stream()
+                .filter(referral -> referral.getId() > 0)
+                .filter(referral -> referral.getPatient() == patient)
+                .filter(referral -> clinic.getProfessionals().stream().anyMatch(professional -> referral.isEligibleFor(professional, service)))
+                .toList();
     }
 }

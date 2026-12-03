@@ -320,11 +320,17 @@ public class AppointmentTrackingSystem {
             return false;
         } catch (ReferralRequiredException e) {
             System.out.println("\nThis service requires a referral.");
-            Referral referral = selectReferral(clinic, patient, referralController);
-            if (referral == null) return false;
-            options = controller.provideReferral(referral);
+            Referral referral = selectReferral(clinic, patient, referralController, service);
+            if (referral == null){
+                return false;
+            }
+            try {
+                options = controller.provideReferral(referral);
+            } catch (IllegalArgumentException i) {
+                ConsolePrinter.error(e.getMessage());
+                return false;
+            }
         }
-
         if (options.isEmpty()) {
             ConsolePrinter.error("No availability for that service.");
             if (preselected == null
@@ -418,8 +424,8 @@ public class AppointmentTrackingSystem {
         }
     }
 
-    private static Referral selectReferral(Clinic clinic, Patient patient, ReferralController referralController) {
-        List<Referral> referrals = referralController.getPatientReferrals(patient);
+    private static Referral selectReferral(Clinic clinic, Patient patient, ReferralController referralController, Service service) {
+        List<Referral> referrals = referralController.getEligibleReferrals(clinic, patient, service);
         ConsolePrinter.printReferrals(referrals);
         System.out.println((referrals.size() + 1)+ ". Register an externally issued referral");
         int selection = pick("Select a referral (number, blank to cancel): ", referrals.size() + 1);
@@ -942,7 +948,7 @@ public class AppointmentTrackingSystem {
 
         boolean booked;
         try {
-            booked = bookAppointmentFlow(clinic, appointmentController, controller, referralController, entry.getPatient());;
+            booked = bookAppointmentFlow(clinic, appointmentController, controller, referralController, entry.getPatient());
         } catch (RuntimeException ex) {
             controller.declineOffer(entry);
             throw ex;

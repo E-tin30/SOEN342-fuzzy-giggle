@@ -19,5 +19,27 @@ public class Referral {
     private final String priority;
     private ReferralStatus status;
 
-
+    public boolean isEligibleFor(Professional professional, Service service) {
+        if (professional == null || service == null) {
+            return false;
+        }
+        if (status != ReferralStatus.ACTIVE) {
+            return false;
+        }
+        if (!professional.offersService(service)) {
+            return false;
+        }
+        if (referralType == null) {
+            return false;
+        }
+        return switch (referralType) {
+            case SPECIALITY ->
+                    requestedSpecialty != null
+                    && requestedSpecialty.equalsIgnoreCase(professional.getSpecialization());
+            case PHYSICIAN ->
+                    requestedProfessional != null
+                    && requestedProfessional.getId() == professional.getId();
+            case NONE -> false;
+        };
+    }
 }

@@ -54,20 +54,28 @@ public class AppointmentController {
         if (currentService == null) {
             throw new IllegalStateException("Request an appointment first");
         }
+        this.currentReferral = null;
         if (referral == null) {
             throw new IllegalArgumentException("Referral can't be null");
         }
         if (!currentService.requiresReferral()) {
             throw new IllegalArgumentException("This service doesn't require a referral");
         }
-        if (currentPatient == null|| referral.getPatient() != currentPatient) {
+        if (currentPatient == null || referral.getPatient() != currentPatient) {
             throw new IllegalArgumentException("Referral does not belong to the selected patient");
         }
         if (referral.getId() <= 0 || !currentPatient.getReferrals().contains(referral)) {
             throw new IllegalArgumentException("Referral must be registered in the system");
         }
+        if (referral.getStatus() != ReferralStatus.ACTIVE) {
+            throw new IllegalArgumentException("This referral is no longer active");
+        }
+        boolean eligible = clinic.getProfessionals().stream().anyMatch(professional -> referral.isEligibleFor(professional, currentService));
+        if (!eligible) {
+            throw new IllegalArgumentException("This referral does not match the requested service");
+        }
         this.currentReferral = referral;
-        return clinic.searchAvailability(this.currentService, null, null);
+        return clinic.searchAvailability(currentService, null, null).stream().filter(availability -> referral.isEligibleFor(availability.getProfessional(), currentService)).toList();
     }
 
     // select availability
@@ -84,7 +92,12 @@ public class AppointmentController {
         if(currentService.requiresReferral() && currentReferral == null){
             throw new ReferralRequiredException("This service requires a referral");
         }
-
+        if (!availability.getProfessional().offersService(currentService)) {
+            throw new IllegalArgumentException("This professional does not offer the requested service");
+        }
+        if (currentService.requiresReferral() && !currentReferral.isEligibleFor(availability.getProfessional(), currentService)) {
+            throw new IllegalArgumentException("This appointment does not satisfy the referral requirements");
+        }
         Appointment appointment = availability.createAppointment(currentPatient, currentService, currentReferral, clinic, start, currentService.getDurationMinutes());
 
         if(appointment == null){
