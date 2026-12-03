@@ -318,7 +318,7 @@ public class AppointmentTrackingSystem {
             return false;
         } catch (ReferralRequiredException e) {
             System.out.println("\nThis service requires a referral.");
-            Referral referral = askReferral(service);
+            Referral referral = askReferral(clinic, patient);
             if (referral == null) return false;
             options = controller.provideReferral(referral);
         }
@@ -358,13 +358,34 @@ public class AppointmentTrackingSystem {
         return true;
     }
 
-    private static Referral askReferral(Service service) {
+    private static Referral askReferral(Clinic clinic, Patient patient) {
         String physician = ask("Referring physician (blank to cancel): ");
-        if (physician.isEmpty()) return null;
+        if (physician.isEmpty()){
+            return null;
+        }
         ReferralType type = askReferralType();
+        String specialty = null;
+        Professional professional = null;
+        switch (type) {
+            case SPECIALITY -> {
+                specialty = ask("Requested specialty: ");
+                if (specialty.isEmpty()){
+                    return null;
+                }
+            }
+            case PHYSICIAN -> {
+                professional = selectProfessional(clinic);
+                if (professional == null){
+                    return null;
+                }
+            }
+            default -> {
+                return null;
+            }
+        }
         String reason = ask("Clinical reason: ");
         String priority = ask("Priority: ");
-        return new Referral(physician, type, service.getName(), "", reason, priority, "VALID");
+        return new Referral(0, patient, physician, type, specialty, professional, reason, priority,ReferralStatus.ACTIVE);
     }
 
     private static ReferralType askReferralType() {
@@ -372,13 +393,14 @@ public class AppointmentTrackingSystem {
                 Referral Type:
                 1. Speciality
                 2. Physician
-                Enter selection (number, leave blank for NONE): 
+                Enter selection (number, leave blank for NONE):
                 """, 2);
+
         switch (selection) {
-            case 1 -> {
+            case 0 -> {
                 return ReferralType.SPECIALITY;
             }
-            case 2 -> {
+            case 1 -> {
                 return ReferralType.PHYSICIAN;
             }
             default -> {

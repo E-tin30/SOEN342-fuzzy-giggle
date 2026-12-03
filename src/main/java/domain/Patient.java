@@ -17,6 +17,7 @@ public class Patient {
     private String ramq;
     private String insurance;
     private final List<Appointment> appointments = new ArrayList<>();
+    private final List<Referral> referrals = new ArrayList<>();
 
     public Patient(String firstName, String lastName, LocalDate dateOfBirth, String phoneNumber, String ramq, String insurance) {
         this.firstName = firstName;
@@ -32,5 +33,12 @@ public class Patient {
             throw new IllegalArgumentException("Appointment can't be null");
         }
         appointments.add(appointment);
+    }
+
+    public void addReferral(Referral referral) {
+        if (referral == null) {
+            throw new IllegalArgumentException("Referral can't be null");
+        }
+        referrals.add(referral);
     }
 }

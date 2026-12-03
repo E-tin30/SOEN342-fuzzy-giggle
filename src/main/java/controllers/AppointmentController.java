@@ -49,19 +49,27 @@ public class AppointmentController {
         return clinic.searchAvailability(service, null, null);
     }
 
-    // set referral for current service
-    public List<Availability> provideReferral(Referral referral){
-        if(currentService == null){
+    //set referral for current service
+    public List<Availability> provideReferral(Referral referral) {
+        if (currentService == null) {
             throw new IllegalStateException("Request an appointment first");
         }
-        if(referral == null){
+        if (referral == null) {
             throw new IllegalArgumentException("Referral can't be null");
         }
-        if(!this.currentService.requiresReferral()){
+        if (!this.currentService.requiresReferral()) {
             throw new IllegalArgumentException("This service doesn't require a referral");
+        }
+        
+        if (currentPatient == null || referral.getPatient() != currentPatient) { //Validate patient association
+            throw new IllegalArgumentException("Referral does not belong to the selected patient");
         }
 
         this.currentReferral = referral;
+
+        if (!currentPatient.getReferrals().contains(referral)) {
+            currentPatient.addReferral(referral);
+        }
 
         return clinic.searchAvailability(this.currentService, null, null);
     }
