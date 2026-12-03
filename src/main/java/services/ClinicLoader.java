@@ -114,10 +114,11 @@ public class ClinicLoader {
             appointment.setStatus(AppointmentStatus.valueOf(row.status()));
             appointment.setAdditionalNotes(row.additionalNotes());
 
-            for (Availability slot : professional.getAvailabilities()) {
-                if (slot.isBooked() && slot.getDate().equals(date)
-                        && slot.getStart().equals(start) && slot.getEnd().equals(end)) {
-                    slot.getAppointments().add(appointment);
+            if (appointment.getStatus() != AppointmentStatus.CANCELLED) {
+                for (Availability slot : professional.getAvailabilities()) {
+                    if (slot.isBooked() && slot.getDate().equals(date) && slot.getStart().equals(start) && slot.getEnd().equals(end)) {
+                        slot.getAppointments().add(appointment);
+                    }
                 }
             }
             patient.addAppointment(appointment);

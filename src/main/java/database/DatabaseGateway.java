@@ -35,6 +35,7 @@ public class DatabaseGateway implements AutoCloseable {
     private final PreparedStatement insertProfessional;
     private final PreparedStatement insertAvailability;
     private final PreparedStatement removeAvailability;
+    private final PreparedStatement releaseAvailability;
     private final PreparedStatement selectAllAvailabilities;
     private final PreparedStatement insertPatient;
     private final PreparedStatement selectAllPatients;
@@ -190,6 +191,15 @@ public class DatabaseGateway implements AutoCloseable {
                     JOIN professional p ON p.id = a.professional_id
                     ORDER BY p.last_name, p.first_name, a.date, a.start_time
                     """);
+            releaseAvailability = conn.prepareStatement("""
+                UPDATE availability
+                SET is_booked = 0
+                WHERE professional_id = ?
+                AND date = ?
+                AND start_time = ?
+                AND end_time = ?
+                AND is_booked = 1
+                """);
             insertPatient = conn.prepareStatement("INSERT OR IGNORE INTO patient(first_name, last_name, date_of_birth, phone_number, ramq, insurance) VALUES(?,?,?,?,?,?)", Statement.RETURN_GENERATED_KEYS);
             selectAllPatients = conn.prepareStatement(
                     "SELECT id, first_name, last_name, date_of_birth, phone_number, ramq, insurance "+ "FROM patient ORDER BY last_name, first_name");
@@ -381,6 +391,14 @@ public class DatabaseGateway implements AutoCloseable {
         removeAvailability.setString(2, availability.getDate().toString());
         removeAvailability.setString(3, availability.getStart().toString());
         return removeAvailability.executeUpdate() > 0;
+    }
+
+    public boolean releaseAvailability(Availability availability) throws SQLException {
+        releaseAvailability.setInt(1, availability.getProfessional().getId());
+        releaseAvailability.setString(2, availability.getDate().toString());
+        releaseAvailability.setString(3, availability.getStart().toString());
+        releaseAvailability.setString(4, availability.getEnd().toString());
+        return releaseAvailability.executeUpdate() > 0;
     }
 
     // finds and returns all the availabilities from the database
@@ -746,6 +764,7 @@ public class DatabaseGateway implements AutoCloseable {
         insertAvailability.close();
         selectAllAvailabilities.close();
         removeAvailability.close();
+        releaseAvailability.close();
         insertPatient.close();
         selectAllPatients.close();
         selectPatientCount.close();
