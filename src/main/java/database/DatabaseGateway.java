@@ -58,6 +58,7 @@ public class DatabaseGateway implements AutoCloseable {
     private final PreparedStatement updateWaitlistStatus;
     private final PreparedStatement insertAppointment;
     private final PreparedStatement selectAllAppointments;
+    private final PreparedStatement updateAppointment;
     private final PreparedStatement selectCalendarAppointmentsByProfessional;
     private final PreparedStatement selectCalendarAppointmentsByPatient;
     private final PreparedStatement selectCalendarAppointmentsByReferralType;
@@ -253,6 +254,8 @@ public class DatabaseGateway implements AutoCloseable {
                     JOIN service s ON s.id = a.service_id
                     ORDER BY a.date, a.start_time
                     """);
+            updateAppointment = conn.prepareStatement(
+                "UPDATE appointment SET status = ?, additional_notes = ? WHERE id = ?");
             selectCalendarAppointmentsByProfessional = conn.prepareStatement("""
                     SELECT id, date, start_time, end_time
                     FROM appointment
@@ -663,6 +666,14 @@ public class DatabaseGateway implements AutoCloseable {
         return rows;
     }
 
+    public boolean updateAppointment(int id, String status, String additionalNotes) throws SQLException {
+        updateAppointment.setString(1, status);
+        updateAppointment.setString(2, additionalNotes);
+        updateAppointment.setInt(3, id);
+
+        return updateAppointment.executeUpdate() > 0;
+    }
+
     public int addClinic(String name, String location) throws SQLException {
         insertClinic.setString(1, name);
         insertClinic.setString(2, location);
@@ -757,6 +768,7 @@ public class DatabaseGateway implements AutoCloseable {
         updateWaitlistStatus.close();
         insertAppointment.close();
         selectAllAppointments.close();
+        updateAppointment.close();
         selectCalendarAppointmentsByProfessional.close();
         selectCalendarAppointmentsByPatient.close();
         selectCalendarAppointmentsByReferralType.close();

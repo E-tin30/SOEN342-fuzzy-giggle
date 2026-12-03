@@ -8,6 +8,7 @@ import database.DatabaseGateway;
 import database.rows.AppointmentRow;
 import database.rows.CalendarAppointmentRow;
 import domain.Appointment;
+import domain.AppointmentStatus;
 import domain.Availability;
 import domain.ReferralType;
 import lombok.RequiredArgsConstructor;
@@ -41,6 +42,14 @@ public class AppointmentService {
             db.rollback();
             throw e;
         }
+    }
+
+    public void updateAppointment(Appointment appointment, AppointmentStatus status, String additionalNotes) throws SQLException {
+        if (!db.updateAppointment(appointment.getId(), status.name(), additionalNotes)) {
+            throw new IllegalStateException("Appointment does not exist.");
+        }
+        appointment.setStatus(status);
+        appointment.setAdditionalNotes(additionalNotes);
     }
 
     public List<AppointmentRow> getAllAppointments() throws SQLException {
