@@ -52,7 +52,6 @@ public class ConsolePrinter {
 
     public static void printMainMenu() {
         System.out.print("""
-                
                 What would you like to do?
                 1. Search for a patient
                 2. Book an appointment
@@ -65,7 +64,8 @@ public class ConsolePrinter {
                 9. Add a resource
                 10. Manage the waitlist
                 11. Export to Calendar
-                12. Exit
+                12. Manage appointments
+                13. Exit
                 Enter the number of the option you want and press enter: 
                 """);
     }
@@ -76,7 +76,7 @@ public class ConsolePrinter {
                 What would you like to do?
                 1. Add availabilities for yourself
                 2. Refer a patient
-                3. Record notes for a consultation
+                3. Manage appointments
                 4. Export to calendar
                 5. Exit
                 Enter the number of the option you want and press enter: 
@@ -179,6 +179,28 @@ public class ConsolePrinter {
         System.out.println("  Clinic:       " + a.getClinic().getName() + ", " + a.getClinic().getLocation());
         if (a.getReferral() != null) {
             System.out.println("  Referral:     " + a.getReferral().getReferringPhysician());
+        }
+        System.out.println();
+    }
+
+    public static void printAppointments(List<Appointment> appointments) {
+        if (appointments.isEmpty()) {
+            System.out.println("\nNo appointments found.\n");
+            return;
+        }
+        System.out.println();
+        for (int i = 0; i < appointments.size(); i++) {
+            Appointment a = appointments.get(i);
+
+            System.out.println((i + 1) + ". "
+                    + a.getPatient().getFirstName() + " "
+                    + a.getPatient().getLastName()
+                    + " | " + name(a.getProfessional())
+                    + " | " + a.getService().getName()
+                    + " | " + day(a.getDate())
+                    + " | " + hm(a.getStart())
+                    + " - " + hm(a.getEnd())
+                    + " | " + a.getStatus());
         }
         System.out.println();
     }

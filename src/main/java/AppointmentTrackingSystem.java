@@ -140,7 +140,8 @@ public class AppointmentTrackingSystem {
                             case 9 -> addResourceFlow(resourceController, clinicLoader); // add resource
                             case 10 -> waitlistMenuFlow(clinic, appointmentController, waitlistController, clinicLoader);
                             case 11 -> exportToCalendarFlow(appointmentController, clinic, calendarExportController, null);
-                            case 12 -> { //exit
+                            case 12 -> manageStaffAppointmentFlow(clinic, appointmentController, waitlistController);
+                            case 13 -> { //exit
                                 scanner.close();
                                 ConsolePrinter.goodbye();
                                 System.exit(0);
@@ -154,9 +155,9 @@ public class AppointmentTrackingSystem {
                     //selection of exact physician
                     ConsolePrinter.printPhysicianSelectionMenu();
                     userSelection = pick("Selection (blank to cancel): ", 2);
-                    if(userSelection == 1) { // already in system
+                    if(userSelection == 0) { // already in system
                         currentPhysician = selectProfessional(clinic);
-                    } else if(userSelection == 2) { // add new physician
+                    } else if(userSelection == 1) { // add new physician
                         currentPhysician = registerProfessionalFlow(clinic, professionalController, clinicLoader);
                     } else {
                         ConsolePrinter.error("Not a valid choice, thanks for trying. Goodbye.");
@@ -191,10 +192,8 @@ public class AppointmentTrackingSystem {
                             case 2 -> { //Refer a patient
                                 //TODO: @Zayden
                             }
-                            case 3 -> { //Record notes for a consultation
-                                //TODO: @Zayden since this is part of managing an appointment
-                                //choose appointment
-                                //add in additionalNotes
+                            case 3 -> {//Handle physician specific appointments
+                                managePhysicianAppointmentFlow(appointmentController, currentPhysician);
                             }
                             case 4 -> { //Export to calendar
                                 exportToCalendarFlow(appointmentController, clinic, calendarExportController, currentPhysician);
@@ -480,6 +479,24 @@ public class AppointmentTrackingSystem {
         }
 
         return professionals.get(selection);
+    }
+
+    private static Appointment selectAppointment(AppointmentController controller, Professional professional) {
+        List<Appointment> appointments = controller.getAppointmentsForProfessional(professional);
+
+        ConsolePrinter.printAppointments(appointments);
+
+        if (appointments.isEmpty()) {
+            return null;
+        }
+
+        int selection = pick("Select an appointment (number, blank to cancel): ", appointments.size());
+
+        if (selection < 0) {
+            return null;
+        }
+
+        return appointments.get(selection);
     }
 
     private static RepetitionPattern askRepetitionPattern(){
@@ -900,6 +917,94 @@ public class AppointmentTrackingSystem {
         } catch (Exception e) {
             ConsolePrinter.error("Error while exporting to calendar, try again latter.");
             return false;
+        }
+    }
+
+    private static void managePhysicianAppointmentFlow(AppointmentController controller, Professional professional) {
+        Appointment appointment = selectAppointment(controller, professional);
+        if (appointment == null) {
+            return;
+        }
+        ConsolePrinter.printAppointment(appointment);
+        System.out.println("Additional notes: " + appointment.getAdditionalNotes());
+        System.out.println("""
+                What would you like to do?
+                1. Update additional notes
+                2. Complete appointment
+                """);
+        int selection = pick("Selection (blank to cancel): ", 2);
+        try {
+            switch (selection) {
+                case 0 -> {
+                    String notes = ask("Additional notes: ");
+                    controller.updateAppointmentNotes(professional, appointment, notes);
+                    System.out.println("Notes successfully updated.");
+                }
+
+                case 1 -> {
+                    String notes = ask("Additional notes (blank to keep existing): ");
+                    if (notes.isEmpty()) {
+                        notes = appointment.getAdditionalNotes();
+                    }
+                    controller.completeAppointment(professional, appointment, notes);
+                    System.out.println("Appointment completed.");
+                }
+
+                default -> { }
+            }
+        } catch (java.sql.SQLException | RuntimeException e) {
+            ConsolePrinter.error("Could not manage appointment: " + e.getMessage());
+        }
+    }
+
+    private static void manageStaffAppointmentFlow(Clinic clinic, AppointmentController controller, WaitlistController waitlistController) {
+        Professional professional = selectProfessional(clinic);
+        if (professional == null) {
+            return;
+        }
+        Appointment appointment = selectAppointment(controller, professional);
+        if (appointment == null) {
+            return;
+        }
+        ConsolePrinter.printAppointment(appointment);
+        System.out.println("""
+                What would you like to do?
+                1. Confirm appointment
+                2. Register patient arrival
+                3. Cancel appointment
+                """);
+        int selection = pick(
+                "Selection (blank to cancel): ", 3);
+        try {
+            switch (selection) {
+                case 0 -> {//Patient confirms appointment
+                    controller.updateAppointmentStatus(appointment,AppointmentStatus.CONFIRMED);
+                    System.out.println("Appointment confirmed.");
+                }
+                case 1 -> {//Patient arrived
+                    controller.updateAppointmentStatus(appointment,AppointmentStatus.CHECKED_IN);
+                    System.out.println("Patient checked in.");
+                }
+                case 2 -> {//Apppointment cancellation
+                    if (appointment.getStatus() == AppointmentStatus.CANCELLED) {
+                        System.out.println("Appointment already cancelled.");
+                        return;
+                    }
+                    controller.updateAppointmentStatus(appointment, AppointmentStatus.CANCELLED);
+                    System.out.println("Appointment cancelled.");
+                    List<WaitlistEntry> eligible = waitlistController.findEligible(appointment.getProfessional(), appointment.getDate());
+
+                    if (!eligible.isEmpty()) {
+                        System.out.println("Eligible waitlisted patients:");
+                        ConsolePrinter.printWaitlist(eligible);
+                    } else {
+                        System.out.println("No eligible waitlisted patients.");
+                    }
+                }
+                default -> { }
+            }
+        } catch (java.sql.SQLException | RuntimeException e) {
+            ConsolePrinter.error("Could not manage appointment: " + e.getMessage());
         }
     }
 
