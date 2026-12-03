@@ -28,6 +28,8 @@ public class AppointmentController {
     // set currentPatient
     public void selectPatient(Patient patient){
         this.currentPatient = patient;
+        this.currentService = null;
+        this.currentReferral = null;
     }
 
     public List<Appointment> getAppointments() { //Returns an immutable list of the clinic's appointments
@@ -97,6 +99,9 @@ public class AppointmentController {
         }
         if (currentService.requiresReferral() && !currentReferral.isEligibleFor(availability.getProfessional(), currentService)) {
             throw new IllegalArgumentException("This appointment does not satisfy the referral requirements");
+        }
+        if (availability.isBooked() || !availability.getProfessional().getAvailabilities().contains(availability)) {
+            throw new IllegalArgumentException("This availability is no longer available");
         }
         Appointment appointment = availability.createAppointment(currentPatient, currentService, currentReferral, clinic, start, currentService.getDurationMinutes());
 
