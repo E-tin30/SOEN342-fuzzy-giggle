@@ -49,6 +49,7 @@ public class AppointmentTrackingSystem {
                 ResourceService resourceService = new ResourceService(db);
                 ServiceCatalogService serviceCatalogService = new ServiceCatalogService(db);
                 WaitlistService waitlistService = new WaitlistService(db);
+                ReferralService referralService = new ReferralService(db);
 
                 //controllers
                 AppointmentController appointmentController = new AppointmentController(clinic, activityLog, appointmentService);
@@ -63,7 +64,7 @@ public class AppointmentTrackingSystem {
                 CalendarExportService calendarExportService = new CalendarExportService(calendarGateway);
                 CalendarExportController calendarExportController = new CalendarExportController(calendarExportService);
 
-                ClinicLoader clinicLoader = new ClinicLoader(clinic, availabilityService, professionalService, serviceCatalogService, resourceService, appointmentService);
+                ClinicLoader clinicLoader = new ClinicLoader(clinic, availabilityService, professionalService, serviceCatalogService, resourceService, appointmentService, referralService);
 
                 for (Patient p : patientService.getAllPatients()) {
                     clinic.addPatient(p);
