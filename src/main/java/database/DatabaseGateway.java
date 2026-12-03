@@ -23,6 +23,7 @@ import database.rows.ProfessionalRow;
 import database.rows.ResourceRow;
 import database.rows.ServiceRow;
 import database.rows.WaitlistRow;
+import database.rows.ReferralRow;
 import domain.Availability;
 import domain.Professional;
 import domain.ReferralType;
@@ -50,6 +51,8 @@ public class DatabaseGateway implements AutoCloseable {
     private final PreparedStatement selectServicesOfProfessional;
     private final PreparedStatement insertResource;
     private final PreparedStatement selectAllResources;
+    private final PreparedStatement insertReferral;
+    private final PreparedStatement selectAllReferrals;
     private final PreparedStatement selectResourceCount;
     private final PreparedStatement linkServiceToResource;
     private final PreparedStatement selectResourcesOfService;
@@ -148,7 +151,7 @@ public class DatabaseGateway implements AutoCloseable {
                             professional_id INTEGER NOT NULL REFERENCES professional(id),
                             patient_id INTEGER NOT NULL REFERENCES patient(id),
                             service_id INTEGER NOT NULL REFERENCES service(id),
-                            referral_id INTEGER NOT NULL REFERENCES referral(id),
+                            referral_id INTEGER REFERENCES referral(id),
                             clinic_id INTEGER,
                             date TEXT NOT NULL,
                             start_time TEXT NOT NULL,
@@ -166,8 +169,23 @@ public class DatabaseGateway implements AutoCloseable {
                 st.execute("""
                         CREATE TABLE IF NOT EXISTS referral (
                             id INTEGER PRIMARY KEY AUTOINCREMENT,
+                            patient_id INTEGER NOT NULL REFERENCES patient(id),
+                            referring_physician TEXT NOT NULL,
                             referral_type TEXT NOT NULL
-                                CHECK (referral_type IN ('SPECIALITY', 'PHYSICIAN', 'NONE'))
+                                CHECK (referral_type IN ('SPECIALITY', 'PHYSICIAN')),
+                            requested_specialty TEXT,
+                            requested_professional_id INTEGER REFERENCES professional(id),
+                            clinical_reason TEXT NOT NULL,
+                            priority TEXT NOT NULL,
+                            status TEXT NOT NULL DEFAULT 'ACTIVE'
+                                CHECK (status IN ('ACTIVE', 'COMPLETED', 'CANCELLED')),
+                            CHECK (
+                                (referral_type = 'SPECIALITY'
+                                    AND requested_specialty IS NOT NULL)
+                                OR
+                                (referral_type = 'PHYSICIAN'
+                                    AND requested_professional_id IS NOT NULL)
+                            )
                         )""");
             }
 
@@ -228,6 +246,27 @@ public class DatabaseGateway implements AutoCloseable {
             insertResource = conn.prepareStatement("INSERT OR IGNORE INTO resource(name, type) VALUES(?,?)");
             selectAllResources = conn.prepareStatement("SELECT id, name, type FROM resource ORDER BY id");
             selectResourceCount = conn.prepareStatement("SELECT COUNT(*) FROM resource");
+            insertReferral = conn.prepareStatement("""
+                    INSERT INTO referral(
+                        patient_id,
+                        referring_physician,
+                        referral_type,
+                        requested_specialty,
+                        requested_professional_id,
+                        clinical_reason,
+                        priority,
+                        status
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    """, Statement.RETURN_GENERATED_KEYS);
+            selectAllReferrals = conn.prepareStatement("""
+                    SELECT id, patient_id, referring_physician,
+                        referral_type, requested_specialty,
+                        requested_professional_id, clinical_reason,
+                        priority, status
+                    FROM referral
+                    ORDER BY id
+                    """);
             linkServiceToResource = conn.prepareStatement(
                     "INSERT OR IGNORE INTO service_resource(service_id, resource_id) "
                             + "SELECT s.id, r.id FROM service s, resource r WHERE s.name = ? AND r.name = ?");
@@ -562,6 +601,42 @@ public class DatabaseGateway implements AutoCloseable {
         return rows;
     }
 
+    public int addReferral(int patientId, String referringPhysician, String referralType, String requestedSpecialty, Integer requestedProfessionalId, String clinicalReason, String priority, String status) throws SQLException {
+        insertReferral.setInt(1, patientId);
+        insertReferral.setString(2, referringPhysician);
+        insertReferral.setString(3, referralType);
+        insertReferral.setString(4, requestedSpecialty);
+        if (requestedProfessionalId == null) {
+            insertReferral.setNull(5, Types.INTEGER);
+        } else {
+            insertReferral.setInt(5, requestedProfessionalId);
+        }
+        insertReferral.setString(6, clinicalReason);
+        insertReferral.setString(7, priority);
+        insertReferral.setString(8, status);
+        if (insertReferral.executeUpdate() == 0) {
+            return -1;
+        }
+        try (ResultSet keys = insertReferral.getGeneratedKeys()) {
+            keys.next();
+            return keys.getInt(1);
+        }
+    }
+
+    public List<ReferralRow> findAllReferrals() throws SQLException {
+        List<ReferralRow> rows = new ArrayList<>();
+        try (ResultSet rs = selectAllReferrals.executeQuery()) {
+            while (rs.next()) {
+                int professionalId = rs.getInt("requested_professional_id");
+                Integer requestedProfessionalId = rs.wasNull() ? null : professionalId;
+                rows.add(
+                    new ReferralRow(rs.getInt("id"), rs.getInt("patient_id"), rs.getString("referring_physician"), rs.getString("referral_type"), rs.getString("requested_specialty"), requestedProfessionalId, rs.getString("clinical_reason"), rs.getString("priority"), rs.getString("status"))
+                );
+            }
+        }
+        return rows;
+    }
+
     public int countResources() throws SQLException {
         try (ResultSet rs = selectResourceCount.executeQuery()) {
             rs.next();
@@ -779,6 +854,8 @@ public class DatabaseGateway implements AutoCloseable {
         insertResource.close();
         selectAllResources.close();
         selectResourceCount.close();
+        insertReferral.close();
+        selectAllReferrals.close();
         linkServiceToResource.close();
         selectResourcesOfService.close();
         insertWaitlistEntry.close();
