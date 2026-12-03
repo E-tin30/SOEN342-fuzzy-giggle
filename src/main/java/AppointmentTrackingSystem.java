@@ -58,6 +58,7 @@ public class AppointmentTrackingSystem {
                 ProfessionalController professionalController = new ProfessionalController(professionalService, serviceCatalogService);
                 ResourceController resourceController = new ResourceController(resourceService);
                 WaitlistController waitlistController = new WaitlistController(clinic, waitlistService);
+                ReferralController referralController = new ReferralController(referralService);
 
                 //calendar export setup
                 CalendarGateway calendarGateway = new ICal4jCalendarGateway();
