@@ -192,7 +192,7 @@ public class AppointmentTrackingSystem {
                                 }
                             }
                             case 2 -> { //Refer a patient
-                                //TODO: @Zayden
+                                makeReferralFlow(clinic, appointmentController, referralController, currentPhysician);
                             }
                             case 3 -> {//Handle physician specific appointments
                                 managePhysicianAppointmentFlow(appointmentController, currentPhysician);
@@ -408,6 +408,55 @@ public class AppointmentTrackingSystem {
             default -> {
                 return ReferralType.NONE;
             }
+        }
+    }
+
+    private static void makeReferralFlow(Clinic clinic, AppointmentController appointmentController, ReferralController referralController, Professional currentPhysician) {
+        //1. Find and select the patient
+        List<Patient> patients = searchPatientFlow(appointmentController);
+        if (patients.isEmpty()) return;
+        int p = pick("Pick the patient (number, blank to cancel): ", patients.size());
+        if (p < 0) return;
+        Patient patient = patients.get(p);
+
+        //2. Identify the referring physician
+        String referringPhysician = currentPhysician.getTitle()
+                + " " + currentPhysician.getFirstName()
+                + " " + currentPhysician.getLastName();
+
+        //3. Select the referral type
+        ReferralType type = askReferralType();
+
+        String specialty = null;
+        Professional professional = null;
+
+        switch (type) {
+            case SPECIALITY -> {
+                specialty = ask("Requested specialty: ");
+                if (specialty.isEmpty()) return;
+            }
+            case PHYSICIAN -> {
+                professional = selectProfessional(clinic);
+                if (professional == null) return;
+            }
+            default -> {
+                return;
+            }
+        }
+
+        //4. Collect additional referral information
+        String reason = ask("Clinical reason: ");
+        if (reason.isEmpty()) return;
+
+        String priority = ask("Priority: ");
+        if (priority.isEmpty()) return;
+
+        //5. Create and save the referral
+        try {
+            Referral referral = referralController.makeReferral(patient, referringPhysician, type, specialty, professional, reason, priority);
+            ConsolePrinter.printReferral(referral);
+        } catch (Exception e) {
+            ConsolePrinter.error("Could not create referral: " + e.getMessage());
         }
     }
 

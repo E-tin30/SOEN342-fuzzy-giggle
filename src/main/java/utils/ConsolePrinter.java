@@ -7,6 +7,7 @@ import domain.Professional;
 import domain.Resource;
 import domain.Service;
 import domain.WaitlistEntry;
+import domain.Referral;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -226,6 +227,34 @@ public class ConsolePrinter {
                     + " | " + dates
                     + " | " + w.getStatus());
         }
+        System.out.println();
+    }
+
+    public static void printReferral(Referral referral) {
+        System.out.println("\nReferral successfully created!");
+        System.out.println("  Referral ID:          "
+                + referral.getId());
+        System.out.println("  Patient:              "
+                + referral.getPatient().getFirstName()
+                + " " + referral.getPatient().getLastName());
+        System.out.println("  Referring physician:  "
+                + referral.getReferringPhysician());
+        System.out.println("  Referral type:        "
+                + referral.getReferralType());
+        if (referral.getRequestedSpecialty() != null) {
+            System.out.println("  Requested specialty:  "
+                    + referral.getRequestedSpecialty());
+        }
+        if (referral.getRequestedProfessional() != null) {
+            System.out.println("  Requested physician:  "
+                    + name(referral.getRequestedProfessional()));
+        }
+        System.out.println("  Clinical reason:      "
+                + referral.getClinicalReason());
+        System.out.println("  Priority:             "
+                + referral.getPriority());
+        System.out.println("  Status:               "
+                + referral.getStatus());
         System.out.println();
     }
 
