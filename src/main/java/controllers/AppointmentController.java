@@ -57,20 +57,16 @@ public class AppointmentController {
         if (referral == null) {
             throw new IllegalArgumentException("Referral can't be null");
         }
-        if (!this.currentService.requiresReferral()) {
+        if (!currentService.requiresReferral()) {
             throw new IllegalArgumentException("This service doesn't require a referral");
         }
-        
-        if (currentPatient == null || referral.getPatient() != currentPatient) { //Validate patient association
+        if (currentPatient == null|| referral.getPatient() != currentPatient) {
             throw new IllegalArgumentException("Referral does not belong to the selected patient");
         }
-
-        this.currentReferral = referral;
-
-        if (!currentPatient.getReferrals().contains(referral)) {
-            currentPatient.addReferral(referral);
+        if (referral.getId() <= 0 || !currentPatient.getReferrals().contains(referral)) {
+            throw new IllegalArgumentException("Referral must be registered in the system");
         }
-
+        this.currentReferral = referral;
         return clinic.searchAvailability(this.currentService, null, null);
     }
 

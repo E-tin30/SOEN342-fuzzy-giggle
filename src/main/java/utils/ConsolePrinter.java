@@ -258,4 +258,24 @@ public class ConsolePrinter {
         System.out.println();
     }
 
+    public static void printReferrals(List<Referral> referrals) {
+        if (referrals.isEmpty()) {
+            System.out.println("\nNo referrals found.\n");
+            return;
+        }
+        System.out.println();
+        for (int i = 0; i < referrals.size(); i++) {
+            Referral referral = referrals.get(i);
+            String target = referral.getRequestedProfessional() != null
+                    ? name(referral.getRequestedProfessional())
+                    : referral.getRequestedSpecialty();
+            System.out.println((i + 1) + ". "
+                    + "Referral #" + referral.getId()
+                    + " | From: " + referral.getReferringPhysician()
+                    + " | To: " + target
+                    + " | Priority: " + referral.getPriority()
+                    + " | " + referral.getStatus());
+        }
+        System.out.println();
+    }
 }
