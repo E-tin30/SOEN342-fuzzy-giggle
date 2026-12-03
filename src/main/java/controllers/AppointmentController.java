@@ -30,6 +30,11 @@ public class AppointmentController {
         this.currentPatient = patient;
     }
 
+    public List<Appointment> getAppointments() { //Returns an immutable list of the clinic's appointments
+        return List.copyOf(clinic.getAppointments());
+    }
+
+
     public List<Availability> requestNewAppointment(Service service){
         // check if clinic offers that service
         if(!clinic.offersService(service)){
@@ -101,6 +106,34 @@ public class AppointmentController {
         this.currentReferral = null;
 
         return appointment;
+    }
+
+    public List<Appointment> getAppointmentsForProfessional(Professional professional) {
+        return clinic.getAppointments().stream()
+                .filter(a -> a.getProfessional().getId() == professional.getId())
+                .toList();
+    }
+
+    public void updateAppointmentStatus(Appointment appointment, AppointmentStatus status) throws SQLException {
+        if (status == AppointmentStatus.CANCELLED) {
+            appointmentService.cancelAppointment(appointment);
+        } else {
+            appointmentService.updateAppointment(appointment, status, appointment.getAdditionalNotes());
+        }
+    }
+
+    public void updateAppointmentNotes(Professional professional, Appointment appointment, String additionalNotes) throws SQLException {
+        if (appointment.getProfessional().getId() != professional.getId()) {
+            throw new IllegalArgumentException("You cannot modify another professional's appointment.");
+        }
+        appointmentService.updateAppointment(appointment, appointment.getStatus(), additionalNotes);
+    }
+
+    public void completeAppointment(Professional professional, Appointment appointment, String additionalNotes) throws SQLException {
+        if (appointment.getProfessional().getId() != professional.getId()) {
+            throw new IllegalArgumentException("You cannot complete another professional's appointment.");
+        }
+        appointmentService.updateAppointment(appointment, AppointmentStatus.COMPLETED,additionalNotes);
     }
 
     public List<CalendarAppointmentRow> findAppointmentsOfProfessionalForCalendarFrom(int professionalId, LocalDate from) throws SQLException {
