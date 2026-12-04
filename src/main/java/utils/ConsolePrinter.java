@@ -7,6 +7,7 @@ import domain.Professional;
 import domain.Resource;
 import domain.Service;
 import domain.WaitlistEntry;
+import domain.Referral;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -52,7 +53,6 @@ public class ConsolePrinter {
 
     public static void printMainMenu() {
         System.out.print("""
-                
                 What would you like to do?
                 1. Search for a patient
                 2. Book an appointment
@@ -65,7 +65,8 @@ public class ConsolePrinter {
                 9. Add a resource
                 10. Manage the waitlist
                 11. Export to Calendar
-                12. Exit
+                12. Manage appointments
+                13. Exit
                 Enter the number of the option you want and press enter: 
                 """);
     }
@@ -76,7 +77,7 @@ public class ConsolePrinter {
                 What would you like to do?
                 1. Add availabilities for yourself
                 2. Refer a patient
-                3. Record notes for a consultation
+                3. Manage appointments
                 4. Export to calendar
                 5. Exit
                 Enter the number of the option you want and press enter: 
@@ -183,6 +184,28 @@ public class ConsolePrinter {
         System.out.println();
     }
 
+    public static void printAppointments(List<Appointment> appointments) {
+        if (appointments.isEmpty()) {
+            System.out.println("\nNo appointments found.\n");
+            return;
+        }
+        System.out.println();
+        for (int i = 0; i < appointments.size(); i++) {
+            Appointment a = appointments.get(i);
+
+            System.out.println((i + 1) + ". "
+                    + a.getPatient().getFirstName() + " "
+                    + a.getPatient().getLastName()
+                    + " | " + name(a.getProfessional())
+                    + " | " + a.getService().getName()
+                    + " | " + day(a.getDate())
+                    + " | " + hm(a.getStart())
+                    + " - " + hm(a.getEnd())
+                    + " | " + a.getStatus());
+        }
+        System.out.println();
+    }
+
     public static void printWaitlist(List<WaitlistEntry> entries) {
         if (entries.isEmpty()) {
             System.out.println("\nThe waitlist is empty.\n");
@@ -207,4 +230,52 @@ public class ConsolePrinter {
         System.out.println();
     }
 
+    public static void printReferral(Referral referral) {
+        System.out.println("\nReferral successfully created!");
+        System.out.println("  Referral ID:          "
+                + referral.getId());
+        System.out.println("  Patient:              "
+                + referral.getPatient().getFirstName()
+                + " " + referral.getPatient().getLastName());
+        System.out.println("  Referring physician:  "
+                + referral.getReferringPhysician());
+        System.out.println("  Referral type:        "
+                + referral.getReferralType());
+        if (referral.getRequestedSpecialty() != null) {
+            System.out.println("  Requested specialty:  "
+                    + referral.getRequestedSpecialty());
+        }
+        if (referral.getRequestedProfessional() != null) {
+            System.out.println("  Requested physician:  "
+                    + name(referral.getRequestedProfessional()));
+        }
+        System.out.println("  Clinical reason:      "
+                + referral.getClinicalReason());
+        System.out.println("  Priority:             "
+                + referral.getPriority());
+        System.out.println("  Status:               "
+                + referral.getStatus());
+        System.out.println();
+    }
+
+    public static void printReferrals(List<Referral> referrals) {
+        if (referrals.isEmpty()) {
+            System.out.println("\nNo referrals found.\n");
+            return;
+        }
+        System.out.println();
+        for (int i = 0; i < referrals.size(); i++) {
+            Referral referral = referrals.get(i);
+            String target = referral.getRequestedProfessional() != null
+                    ? name(referral.getRequestedProfessional())
+                    : referral.getRequestedSpecialty();
+            System.out.println((i + 1) + ". "
+                    + "Referral #" + referral.getId()
+                    + " | From: " + referral.getReferringPhysician()
+                    + " | To: " + target
+                    + " | Priority: " + referral.getPriority()
+                    + " | " + referral.getStatus());
+        }
+        System.out.println();
+    }
 }

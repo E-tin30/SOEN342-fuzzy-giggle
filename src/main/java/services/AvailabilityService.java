@@ -1,13 +1,5 @@
 package services;
 
-import database.rows.AvailabilityRow;
-import database.DatabaseGateway;
-import domain.Availability;
-import domain.DateRange;
-import domain.Professional;
-import domain.pattern.RepetitionPattern;
-import lombok.RequiredArgsConstructor;
-
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -16,6 +8,15 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+
+import database.DatabaseGateway;
+import database.rows.AvailabilityRow;
+import domain.Appointment;
+import domain.Availability;
+import domain.DateRange;
+import domain.Professional;
+import domain.pattern.RepetitionPattern;
+import lombok.RequiredArgsConstructor;
 
 @RequiredArgsConstructor
 public class AvailabilityService {
@@ -87,7 +88,6 @@ public class AvailabilityService {
 
         return availabilities;
     }
-
 
     public List<Availability> filterConflictingAvailabilities(Professional professional, List<Availability> generated) {
         if (professional == null || generated == null) {
@@ -189,4 +189,14 @@ public class AvailabilityService {
         if (!db.addAvailability(profId, d, s, e, isBooked)) throw new IllegalStateException("Could not save " + d + " " + s + "-" + e);
     }
 
+    public void releaseSlotInDb(Availability availability)throws SQLException {
+        if (!db.releaseAvailability(availability)) {
+            throw new IllegalStateException("Could not release the booked availability.");
+        }
+    }
+
+    public void releaseSlotInMemory(Availability availability, Appointment appointment) {
+        availability.getAppointments().remove(appointment);
+        availability.setBooked(false);
+    }
 }

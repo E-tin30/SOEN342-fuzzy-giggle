@@ -28,7 +28,14 @@ public class AppointmentController {
     // set currentPatient
     public void selectPatient(Patient patient){
         this.currentPatient = patient;
+        this.currentService = null;
+        this.currentReferral = null;
     }
+
+    public List<Appointment> getAppointments() { //Returns an immutable list of the clinic's appointments
+        return List.copyOf(clinic.getAppointments());
+    }
+
 
     public List<Availability> requestNewAppointment(Service service){
         // check if clinic offers that service
@@ -44,21 +51,33 @@ public class AppointmentController {
         return clinic.searchAvailability(service, null, null);
     }
 
-    // set referral for current service
-    public List<Availability> provideReferral(Referral referral){
-        if(currentService == null){
+    //set referral for current service
+    public List<Availability> provideReferral(Referral referral) {
+        if (currentService == null) {
             throw new IllegalStateException("Request an appointment first");
         }
-        if(referral == null){
+        this.currentReferral = null;
+        if (referral == null) {
             throw new IllegalArgumentException("Referral can't be null");
         }
-        if(!this.currentService.requiresReferral()){
+        if (!currentService.requiresReferral()) {
             throw new IllegalArgumentException("This service doesn't require a referral");
         }
-
+        if (currentPatient == null || referral.getPatient() != currentPatient) {
+            throw new IllegalArgumentException("Referral does not belong to the selected patient");
+        }
+        if (referral.getId() <= 0 || !currentPatient.getReferrals().contains(referral)) {
+            throw new IllegalArgumentException("Referral must be registered in the system");
+        }
+        if (referral.getStatus() != ReferralStatus.ACTIVE) {
+            throw new IllegalArgumentException("This referral is no longer active");
+        }
+        boolean eligible = clinic.getProfessionals().stream().anyMatch(professional -> referral.isEligibleFor(professional, currentService));
+        if (!eligible) {
+            throw new IllegalArgumentException("This referral does not match the requested service");
+        }
         this.currentReferral = referral;
-
-        return clinic.searchAvailability(this.currentService, null, null);
+        return clinic.searchAvailability(currentService, null, null).stream().filter(availability -> referral.isEligibleFor(availability.getProfessional(), currentService)).toList();
     }
 
     // select availability
@@ -75,7 +94,15 @@ public class AppointmentController {
         if(currentService.requiresReferral() && currentReferral == null){
             throw new ReferralRequiredException("This service requires a referral");
         }
-
+        if (!availability.getProfessional().offersService(currentService)) {
+            throw new IllegalArgumentException("This professional does not offer the requested service");
+        }
+        if (currentService.requiresReferral() && !currentReferral.isEligibleFor(availability.getProfessional(), currentService)) {
+            throw new IllegalArgumentException("This appointment does not satisfy the referral requirements");
+        }
+        if (availability.isBooked() || !availability.getProfessional().getAvailabilities().contains(availability)) {
+            throw new IllegalArgumentException("This availability is no longer available");
+        }
         Appointment appointment = availability.createAppointment(currentPatient, currentService, currentReferral, clinic, start, currentService.getDurationMinutes());
 
         if(appointment == null){
@@ -101,6 +128,34 @@ public class AppointmentController {
         this.currentReferral = null;
 
         return appointment;
+    }
+
+    public List<Appointment> getAppointmentsForProfessional(Professional professional) {
+        return clinic.getAppointments().stream()
+                .filter(a -> a.getProfessional().getId() == professional.getId())
+                .toList();
+    }
+
+    public void updateAppointmentStatus(Appointment appointment, AppointmentStatus status) throws SQLException {
+        if (status == AppointmentStatus.CANCELLED) {
+            appointmentService.cancelAppointment(appointment);
+        } else {
+            appointmentService.updateAppointment(appointment, status, appointment.getAdditionalNotes());
+        }
+    }
+
+    public void updateAppointmentNotes(Professional professional, Appointment appointment, String additionalNotes) throws SQLException {
+        if (appointment.getProfessional().getId() != professional.getId()) {
+            throw new IllegalArgumentException("You cannot modify another professional's appointment.");
+        }
+        appointmentService.updateAppointment(appointment, appointment.getStatus(), additionalNotes);
+    }
+
+    public void completeAppointment(Professional professional, Appointment appointment, String additionalNotes) throws SQLException {
+        if (appointment.getProfessional().getId() != professional.getId()) {
+            throw new IllegalArgumentException("You cannot complete another professional's appointment.");
+        }
+        appointmentService.updateAppointment(appointment, AppointmentStatus.COMPLETED,additionalNotes);
     }
 
     public List<CalendarAppointmentRow> findAppointmentsOfProfessionalForCalendarFrom(int professionalId, LocalDate from) throws SQLException {

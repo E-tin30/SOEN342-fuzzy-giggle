@@ -49,6 +49,7 @@ public class AppointmentTrackingSystem {
                 ResourceService resourceService = new ResourceService(db);
                 ServiceCatalogService serviceCatalogService = new ServiceCatalogService(db);
                 WaitlistService waitlistService = new WaitlistService(db);
+                ReferralService referralService = new ReferralService(db);
 
                 //controllers
                 AppointmentController appointmentController = new AppointmentController(clinic, activityLog, appointmentService);
@@ -57,13 +58,14 @@ public class AppointmentTrackingSystem {
                 ProfessionalController professionalController = new ProfessionalController(professionalService, serviceCatalogService);
                 ResourceController resourceController = new ResourceController(resourceService);
                 WaitlistController waitlistController = new WaitlistController(clinic, waitlistService);
+                ReferralController referralController = new ReferralController(referralService);
 
                 //calendar export setup
                 CalendarGateway calendarGateway = new ICal4jCalendarGateway();
                 CalendarExportService calendarExportService = new CalendarExportService(calendarGateway);
                 CalendarExportController calendarExportController = new CalendarExportController(calendarExportService);
 
-                ClinicLoader clinicLoader = new ClinicLoader(clinic, availabilityService, professionalService, serviceCatalogService, resourceService, appointmentService);
+                ClinicLoader clinicLoader = new ClinicLoader(clinic, availabilityService, professionalService, serviceCatalogService, resourceService, appointmentService, referralService);
 
                 for (Patient p : patientService.getAllPatients()) {
                     clinic.addPatient(p);
@@ -77,7 +79,7 @@ public class AppointmentTrackingSystem {
                 //select user
                 ConsolePrinter.printUserSelectionMenu();
                 int userSelection = pick("Selection (blank to cancel): ", 2);
-                if(userSelection == 1) { // Clinic staff (authonrized)
+                if(userSelection == 0) { // Clinic staff (authonrized)
                     while (true) {
                         int menuSelection = 0;
                         do {
@@ -94,7 +96,7 @@ public class AppointmentTrackingSystem {
                             case 2 -> { //Book appointment
                                 try {
                                     clinicLoader.sync();
-                                    bookAppointmentFlow(clinic, appointmentController, waitlistController, null);
+                                    bookAppointmentFlow(clinic, appointmentController, waitlistController, referralController, null);
                                 } catch (Exception e) {
                                     ConsolePrinter.error("Error while trying to book: " + e.getMessage());
                                 }
@@ -138,9 +140,10 @@ public class AppointmentTrackingSystem {
                             case 7 -> registerPatientFlow(patientController); // register patient
                             case 8 -> registerProfessionalFlow(clinic, professionalController, clinicLoader); // register professional
                             case 9 -> addResourceFlow(resourceController, clinicLoader); // add resource
-                            case 10 -> waitlistMenuFlow(clinic, appointmentController, waitlistController, clinicLoader);
+                            case 10 -> waitlistMenuFlow(clinic, appointmentController, waitlistController, clinicLoader, referralController);
                             case 11 -> exportToCalendarFlow(appointmentController, clinic, calendarExportController, null);
-                            case 12 -> { //exit
+                            case 12 -> manageStaffAppointmentFlow(clinic, appointmentController, waitlistController);
+                            case 13 -> { //exit
                                 scanner.close();
                                 ConsolePrinter.goodbye();
                                 System.exit(0);
@@ -149,14 +152,14 @@ public class AppointmentTrackingSystem {
                             default -> ConsolePrinter.error("Invalid menu selection - not a valid number.");
                         }
                     }
-                } else if (userSelection == 2) { //physician
+                } else if (userSelection == 1) { //physician
                     Professional currentPhysician = null;
                     //selection of exact physician
                     ConsolePrinter.printPhysicianSelectionMenu();
                     userSelection = pick("Selection (blank to cancel): ", 2);
-                    if(userSelection == 1) { // already in system
+                    if(userSelection == 0) { // already in system
                         currentPhysician = selectProfessional(clinic);
-                    } else if(userSelection == 2) { // add new physician
+                    } else if(userSelection == 1) { // add new physician
                         currentPhysician = registerProfessionalFlow(clinic, professionalController, clinicLoader);
                     } else {
                         ConsolePrinter.error("Not a valid choice, thanks for trying. Goodbye.");
@@ -189,12 +192,10 @@ public class AppointmentTrackingSystem {
                                 }
                             }
                             case 2 -> { //Refer a patient
-                                //TODO: @Zayden
+                                makeReferralFlow(clinic, appointmentController, referralController, currentPhysician);
                             }
-                            case 3 -> { //Record notes for a consultation
-                                //TODO: @Zayden since this is part of managing an appointment
-                                //choose appointment
-                                //add in additionalNotes
+                            case 3 -> {//Handle physician specific appointments
+                                managePhysicianAppointmentFlow(appointmentController, currentPhysician);
                             }
                             case 4 -> { //Export to calendar
                                 exportToCalendarFlow(appointmentController, clinic, calendarExportController, currentPhysician);
@@ -289,7 +290,7 @@ public class AppointmentTrackingSystem {
     }
 
     // case 2
-    private static boolean bookAppointmentFlow(Clinic clinic, AppointmentController controller, WaitlistController waitlistController, Patient preselected) {
+    private static boolean bookAppointmentFlow(Clinic clinic, AppointmentController controller, WaitlistController waitlistController, ReferralController referralController, Patient preselected) {
         // 1. find and select the patient
         Patient patient = preselected;
         if (patient == null) {
@@ -319,11 +320,17 @@ public class AppointmentTrackingSystem {
             return false;
         } catch (ReferralRequiredException e) {
             System.out.println("\nThis service requires a referral.");
-            Referral referral = askReferral(service);
-            if (referral == null) return false;
-            options = controller.provideReferral(referral);
+            Referral referral = selectReferral(clinic, patient, referralController, service);
+            if (referral == null){
+                return false;
+            }
+            try {
+                options = controller.provideReferral(referral);
+            } catch (IllegalArgumentException i) {
+                ConsolePrinter.error(i.getMessage());
+                return false;
+            }
         }
-
         if (options.isEmpty()) {
             ConsolePrinter.error("No availability for that service.");
             if (preselected == null
@@ -359,13 +366,41 @@ public class AppointmentTrackingSystem {
         return true;
     }
 
-    private static Referral askReferral(Service service) {
+    private static Referral registerExternalReferral(Clinic clinic, Patient patient, ReferralController referralController) {
         String physician = ask("Referring physician (blank to cancel): ");
-        if (physician.isEmpty()) return null;
+        if (physician.isEmpty()){
+            return null;
+        }
         ReferralType type = askReferralType();
-        String reason = ask("Clinical reason: ");
-        String priority = ask("Priority: ");
-        return new Referral(physician, type, service.getName(), "", reason, priority, "VALID");
+        String specialty = null;
+        Professional professional = null;
+        switch (type) {
+            case SPECIALITY -> {
+                specialty = ask("Requested specialty: ");
+                if (specialty.isEmpty()) return null;
+            }
+            case PHYSICIAN -> {
+                professional = selectProfessional(clinic);
+                if (professional == null) return null;
+            }
+            default -> {
+                return null;
+            }
+        }
+        String reason = ask("Clinical reason on referral: ");
+        if (reason.isEmpty()){
+            return null;
+        }
+        String priority = ask("Priority on referral: ");
+        if (priority.isEmpty()){
+            return null;
+        }
+        try {
+            return referralController.makeReferral(patient, physician, type, specialty, professional, reason, priority);
+        } catch (Exception e) {
+            ConsolePrinter.error("Could not register referral: " + e.getMessage());
+            return null;
+        }
     }
 
     private static ReferralType askReferralType() {
@@ -373,18 +408,82 @@ public class AppointmentTrackingSystem {
                 Referral Type:
                 1. Speciality
                 2. Physician
-                Enter selection (number, leave blank for NONE): 
+                Enter selection (number, leave blank for NONE):
                 """, 2);
+
         switch (selection) {
-            case 1 -> {
+            case 0 -> {
                 return ReferralType.SPECIALITY;
             }
-            case 2 -> {
+            case 1 -> {
                 return ReferralType.PHYSICIAN;
             }
             default -> {
                 return ReferralType.NONE;
             }
+        }
+    }
+
+    private static Referral selectReferral(Clinic clinic, Patient patient, ReferralController referralController, Service service) {
+        List<Referral> referrals = referralController.getEligibleReferrals(clinic, patient, service);
+        ConsolePrinter.printReferrals(referrals);
+        System.out.println((referrals.size() + 1)+ ". Register an externally issued referral");
+        int selection = pick("Select a referral (number, blank to cancel): ", referrals.size() + 1);
+        if (selection < 0) {
+            return null;
+        }
+        if (selection == referrals.size()) {
+            return registerExternalReferral(clinic, patient, referralController);
+        }
+        return referrals.get(selection);
+    }
+
+    private static void makeReferralFlow(Clinic clinic, AppointmentController appointmentController, ReferralController referralController, Professional currentPhysician) {
+        //1. Find and select the patient
+        List<Patient> patients = searchPatientFlow(appointmentController);
+        if (patients.isEmpty()) return;
+        int p = pick("Pick the patient (number, blank to cancel): ", patients.size());
+        if (p < 0) return;
+        Patient patient = patients.get(p);
+
+        //2. Identify the referring physician
+        String referringPhysician = currentPhysician.getTitle()
+                + " " + currentPhysician.getFirstName()
+                + " " + currentPhysician.getLastName();
+
+        //3. Select the referral type
+        ReferralType type = askReferralType();
+
+        String specialty = null;
+        Professional professional = null;
+
+        switch (type) {
+            case SPECIALITY -> {
+                specialty = ask("Requested specialty: ");
+                if (specialty.isEmpty()) return;
+            }
+            case PHYSICIAN -> {
+                professional = selectProfessional(clinic);
+                if (professional == null) return;
+            }
+            default -> {
+                return;
+            }
+        }
+
+        //4. Collect additional referral information
+        String reason = ask("Clinical reason: ");
+        if (reason.isEmpty()) return;
+
+        String priority = ask("Priority: ");
+        if (priority.isEmpty()) return;
+
+        //5. Create and save the referral
+        try {
+            Referral referral = referralController.makeReferral(patient, referringPhysician, type, specialty, professional, reason, priority);
+            ConsolePrinter.printReferral(referral);
+        } catch (Exception e) {
+            ConsolePrinter.error("Could not create referral: " + e.getMessage());
         }
     }
 
@@ -480,6 +579,24 @@ public class AppointmentTrackingSystem {
         }
 
         return professionals.get(selection);
+    }
+
+    private static Appointment selectAppointment(AppointmentController controller, Professional professional) {
+        List<Appointment> appointments = controller.getAppointmentsForProfessional(professional);
+
+        ConsolePrinter.printAppointments(appointments);
+
+        if (appointments.isEmpty()) {
+            return null;
+        }
+
+        int selection = pick("Select an appointment (number, blank to cancel): ", appointments.size());
+
+        if (selection < 0) {
+            return null;
+        }
+
+        return appointments.get(selection);
     }
 
     private static RepetitionPattern askRepetitionPattern(){
@@ -697,8 +814,7 @@ public class AppointmentTrackingSystem {
     }
 
     // case 10
-    private static void waitlistMenuFlow(Clinic clinic, AppointmentController searchController,
-                                        WaitlistController controller, ClinicLoader clinicLoader) {
+    private static void waitlistMenuFlow(Clinic clinic, AppointmentController searchController, WaitlistController controller, ClinicLoader clinicLoader, ReferralController referralController) {
         try {
             clinicLoader.sync();
             System.out.println("""
@@ -715,7 +831,7 @@ public class AppointmentTrackingSystem {
                 case 1 -> ConsolePrinter.printWaitlist(controller.viewWaitlist());
                 case 2 -> changePriorityFlow(controller);
                 case 3 -> removeFromWaitlistFlow(controller);
-                case 4 -> offerOpeningFlow(clinic, searchController, controller);
+                case 4 -> offerOpeningFlow(clinic, searchController, controller, referralController);
                 default -> { }
             }
         } catch (Exception e) {
@@ -803,7 +919,7 @@ public class AppointmentTrackingSystem {
     }
 
     // an opening appeared: find who is waiting for it, offer it by phone, book if accepted
-    private static void offerOpeningFlow(Clinic clinic, AppointmentController appointmentController, WaitlistController controller) throws java.sql.SQLException {
+    private static void offerOpeningFlow(Clinic clinic, AppointmentController appointmentController, WaitlistController controller, ReferralController referralController) throws java.sql.SQLException {
         Professional professional = selectProfessional(clinic);
         if (professional == null) return;
         LocalDate date = askDate("Date of the opening (yyyy-mm-dd): ");
@@ -832,7 +948,7 @@ public class AppointmentTrackingSystem {
 
         boolean booked;
         try {
-            booked = bookAppointmentFlow(clinic, appointmentController, controller, entry.getPatient());
+            booked = bookAppointmentFlow(clinic, appointmentController, controller, referralController, entry.getPatient());
         } catch (RuntimeException ex) {
             controller.declineOffer(entry);
             throw ex;
@@ -900,6 +1016,94 @@ public class AppointmentTrackingSystem {
         } catch (Exception e) {
             ConsolePrinter.error("Error while exporting to calendar, try again latter.");
             return false;
+        }
+    }
+
+    private static void managePhysicianAppointmentFlow(AppointmentController controller, Professional professional) {
+        Appointment appointment = selectAppointment(controller, professional);
+        if (appointment == null) {
+            return;
+        }
+        ConsolePrinter.printAppointment(appointment);
+        System.out.println("Additional notes: " + appointment.getAdditionalNotes());
+        System.out.println("""
+                What would you like to do?
+                1. Update additional notes
+                2. Complete appointment
+                """);
+        int selection = pick("Selection (blank to cancel): ", 2);
+        try {
+            switch (selection) {
+                case 0 -> {
+                    String notes = ask("Additional notes: ");
+                    controller.updateAppointmentNotes(professional, appointment, notes);
+                    System.out.println("Notes successfully updated.");
+                }
+
+                case 1 -> {
+                    String notes = ask("Additional notes (blank to keep existing): ");
+                    if (notes.isEmpty()) {
+                        notes = appointment.getAdditionalNotes();
+                    }
+                    controller.completeAppointment(professional, appointment, notes);
+                    System.out.println("Appointment completed.");
+                }
+
+                default -> { }
+            }
+        } catch (java.sql.SQLException | RuntimeException e) {
+            ConsolePrinter.error("Could not manage appointment: " + e.getMessage());
+        }
+    }
+
+    private static void manageStaffAppointmentFlow(Clinic clinic, AppointmentController controller, WaitlistController waitlistController) {
+        Professional professional = selectProfessional(clinic);
+        if (professional == null) {
+            return;
+        }
+        Appointment appointment = selectAppointment(controller, professional);
+        if (appointment == null) {
+            return;
+        }
+        ConsolePrinter.printAppointment(appointment);
+        System.out.println("""
+                What would you like to do?
+                1. Confirm appointment
+                2. Register patient arrival
+                3. Cancel appointment
+                """);
+        int selection = pick(
+                "Selection (blank to cancel): ", 3);
+        try {
+            switch (selection) {
+                case 0 -> {//Patient confirms appointment
+                    controller.updateAppointmentStatus(appointment,AppointmentStatus.CONFIRMED);
+                    System.out.println("Appointment confirmed.");
+                }
+                case 1 -> {//Patient arrived
+                    controller.updateAppointmentStatus(appointment,AppointmentStatus.CHECKED_IN);
+                    System.out.println("Patient checked in.");
+                }
+                case 2 -> {//Apppointment cancellation
+                    if (appointment.getStatus() == AppointmentStatus.CANCELLED) {
+                        System.out.println("Appointment already cancelled.");
+                        return;
+                    }
+                    controller.updateAppointmentStatus(appointment, AppointmentStatus.CANCELLED);
+                    System.out.println("Appointment cancelled.");
+                    List<WaitlistEntry> eligible = waitlistController.findEligible(appointment.getProfessional(), appointment.getDate());
+
+                    if (!eligible.isEmpty()) {
+                        System.out.println("Eligible waitlisted patients:");
+                        ConsolePrinter.printWaitlist(eligible);
+                    } else {
+                        System.out.println("No eligible waitlisted patients.");
+                    }
+                }
+                default -> { }
+            }
+        } catch (java.sql.SQLException | RuntimeException e) {
+            ConsolePrinter.error("Could not manage appointment: " + e.getMessage());
         }
     }
 

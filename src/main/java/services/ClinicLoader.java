@@ -1,5 +1,11 @@
 package services;
 
+import java.sql.SQLException;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.HashSet;
+import java.util.Set;
+
 import database.rows.AppointmentRow;
 import domain.Appointment;
 import domain.AppointmentStatus;
@@ -9,12 +15,7 @@ import domain.Patient;
 import domain.Professional;
 import domain.Resource;
 import domain.Service;
-
-import java.sql.SQLException;
-import java.time.LocalDate;
-import java.time.LocalTime;
-import java.util.HashSet;
-import java.util.Set;
+import domain.Referral;
 
 /**
  * Copies the professionals, services and availabilities stored in the database into the Clinic (the in-memory model).
@@ -28,17 +29,19 @@ public class ClinicLoader {
     private final ServiceCatalogService serviceCatalogService;
     private final ResourceService resourceService;
     private final AppointmentService appointmentService;
+    private final ReferralService referralService;
 
     // slots already copied into the clinic (professional id | date | start | end)
     private final Set<String> loaded = new HashSet<>();
 
-    public ClinicLoader(Clinic clinic, AvailabilityService availabilityService, ProfessionalService professionalService, ServiceCatalogService serviceCatalogService, ResourceService resourceService, AppointmentService appointmentService) {
+    public ClinicLoader(Clinic clinic, AvailabilityService availabilityService, ProfessionalService professionalService, ServiceCatalogService serviceCatalogService, ResourceService resourceService, AppointmentService appointmentService, ReferralService referralService) {
         this.clinic = clinic;
         this.availabilityService = availabilityService;
         this.professionalService = professionalService;
         this.serviceCatalogService = serviceCatalogService;
         this.resourceService = resourceService;
         this.appointmentService = appointmentService;
+        this.referralService = referralService;
     }
 
     private Professional findProfessional(int id) {
@@ -109,14 +112,28 @@ public class ClinicLoader {
             LocalTime start = LocalTime.parse(row.startTime());
             LocalTime end = LocalTime.parse(row.endTime());
 
-            Appointment appointment = new Appointment(professional, patient, null, clinic, service, date, start, end);
+            Referral referral = null;
+
+            if (row.referralId() != null) {
+                referral = patient.getReferrals().stream()
+                        .filter(r -> r.getId() == row.referralId())
+                        .findFirst()
+                        .orElseThrow(() -> new IllegalStateException(
+                                "Referral not found for appointment "
+                                        + row.id())
+                        );
+            }
+            
+            Appointment appointment = new Appointment(professional, patient, referral, clinic, service, date, start, end);
             appointment.setId(row.id());
             appointment.setStatus(AppointmentStatus.valueOf(row.status()));
+            appointment.setAdditionalNotes(row.additionalNotes());
 
-            for (Availability slot : professional.getAvailabilities()) {
-                if (slot.isBooked() && slot.getDate().equals(date)
-                        && slot.getStart().equals(start) && slot.getEnd().equals(end)) {
-                    slot.getAppointments().add(appointment);
+            if (appointment.getStatus() != AppointmentStatus.CANCELLED) {
+                for (Availability slot : professional.getAvailabilities()) {
+                    if (slot.isBooked() && slot.getDate().equals(date) && slot.getStart().equals(start) && slot.getEnd().equals(end)) {
+                        slot.getAppointments().add(appointment);
+                    }
                 }
             }
             patient.addAppointment(appointment);
@@ -156,7 +173,7 @@ public class ClinicLoader {
                 }
             }
         }
-        
+        referralService.loadReferrals(clinic);
         loadAppointments();
     }
 }

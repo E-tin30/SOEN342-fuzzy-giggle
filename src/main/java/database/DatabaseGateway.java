@@ -1,10 +1,5 @@
 package database;
 
-import database.rows.*;
-import domain.Availability;
-import domain.Professional;
-import domain.ReferralType;
-
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -20,6 +15,19 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import database.rows.AppointmentRow;
+import database.rows.AvailabilityRow;
+import database.rows.CalendarAppointmentRow;
+import database.rows.PatientRow;
+import database.rows.ProfessionalRow;
+import database.rows.ResourceRow;
+import database.rows.ServiceRow;
+import database.rows.WaitlistRow;
+import database.rows.ReferralRow;
+import domain.Availability;
+import domain.Professional;
+import domain.ReferralType;
+
 //This class is the only one to have SQL statements. It controls the access to the database
 public class DatabaseGateway implements AutoCloseable {
 
@@ -28,6 +36,7 @@ public class DatabaseGateway implements AutoCloseable {
     private final PreparedStatement insertProfessional;
     private final PreparedStatement insertAvailability;
     private final PreparedStatement removeAvailability;
+    private final PreparedStatement releaseAvailability;
     private final PreparedStatement selectAllAvailabilities;
     private final PreparedStatement insertPatient;
     private final PreparedStatement selectAllPatients;
@@ -42,6 +51,8 @@ public class DatabaseGateway implements AutoCloseable {
     private final PreparedStatement selectServicesOfProfessional;
     private final PreparedStatement insertResource;
     private final PreparedStatement selectAllResources;
+    private final PreparedStatement insertReferral;
+    private final PreparedStatement selectAllReferrals;
     private final PreparedStatement selectResourceCount;
     private final PreparedStatement linkServiceToResource;
     private final PreparedStatement selectResourcesOfService;
@@ -51,6 +62,7 @@ public class DatabaseGateway implements AutoCloseable {
     private final PreparedStatement updateWaitlistStatus;
     private final PreparedStatement insertAppointment;
     private final PreparedStatement selectAllAppointments;
+    private final PreparedStatement updateAppointment;
     private final PreparedStatement selectCalendarAppointmentsByProfessional;
     private final PreparedStatement selectCalendarAppointmentsByPatient;
     private final PreparedStatement selectCalendarAppointmentsByReferralType;
@@ -139,13 +151,14 @@ public class DatabaseGateway implements AutoCloseable {
                             professional_id INTEGER NOT NULL REFERENCES professional(id),
                             patient_id INTEGER NOT NULL REFERENCES patient(id),
                             service_id INTEGER NOT NULL REFERENCES service(id),
-                            referral_id INTEGER NOT NULL REFERENCES referral(id),
+                            referral_id INTEGER REFERENCES referral(id),
                             clinic_id INTEGER,
                             date TEXT NOT NULL,
                             start_time TEXT NOT NULL,
                             end_time TEXT NOT NULL,
                             status TEXT NOT NULL DEFAULT 'PENDING'
-                                CHECK (status IN ('PENDING', 'CONFIRMED', 'CANCELLED'))
+                                CHECK (status IN ('PENDING', 'CONFIRMED','CHECKED_IN', 'COMPLETED', 'CANCELLED')),
+                            additional_notes TEXT NOT NULL DEFAULT ''
                         )""");
                 st.execute("""
                         CREATE TABLE IF NOT EXISTS clinic (
@@ -156,8 +169,23 @@ public class DatabaseGateway implements AutoCloseable {
                 st.execute("""
                         CREATE TABLE IF NOT EXISTS referral (
                             id INTEGER PRIMARY KEY AUTOINCREMENT,
+                            patient_id INTEGER NOT NULL REFERENCES patient(id),
+                            referring_physician TEXT NOT NULL,
                             referral_type TEXT NOT NULL
-                                CHECK (referral_type IN ('SPECIALITY', 'PHYSICIAN', 'NONE'))
+                                CHECK (referral_type IN ('SPECIALITY', 'PHYSICIAN')),
+                            requested_specialty TEXT,
+                            requested_professional_id INTEGER REFERENCES professional(id),
+                            clinical_reason TEXT NOT NULL,
+                            priority TEXT NOT NULL,
+                            status TEXT NOT NULL DEFAULT 'ACTIVE'
+                                CHECK (status IN ('ACTIVE', 'COMPLETED', 'CANCELLED')),
+                            CHECK (
+                                (referral_type = 'SPECIALITY'
+                                    AND requested_specialty IS NOT NULL)
+                                OR
+                                (referral_type = 'PHYSICIAN'
+                                    AND requested_professional_id IS NOT NULL)
+                            )
                         )""");
             }
 
@@ -170,8 +198,8 @@ public class DatabaseGateway implements AutoCloseable {
                     "INSERT INTO professional(first_name, last_name, title, specialization) VALUES(?,?,?,?)",
                     Statement.RETURN_GENERATED_KEYS);
             insertAvailability = conn.prepareStatement(
-                    "INSERT OR IGNORE INTO availability(date, start_time, end_time, professional_id, is_booked) "
-                            + "VALUES(?,?,?,?,?)");
+                "INSERT OR IGNORE INTO availability(date, start_time, end_time, professional_id, is_booked) "
+                        + "VALUES(?,?,?,?,?)");
             removeAvailability = conn.prepareStatement(
                     "DELETE FROM availability WHERE professional_id = ? AND date = ? AND start_time = ?");
             selectAllAvailabilities = conn.prepareStatement("""
@@ -181,6 +209,15 @@ public class DatabaseGateway implements AutoCloseable {
                     JOIN professional p ON p.id = a.professional_id
                     ORDER BY p.last_name, p.first_name, a.date, a.start_time
                     """);
+            releaseAvailability = conn.prepareStatement("""
+                UPDATE availability
+                SET is_booked = 0
+                WHERE professional_id = ?
+                AND date = ?
+                AND start_time = ?
+                AND end_time = ?
+                AND is_booked = 1
+                """);
             insertPatient = conn.prepareStatement("INSERT OR IGNORE INTO patient(first_name, last_name, date_of_birth, phone_number, ramq, insurance) VALUES(?,?,?,?,?,?)", Statement.RETURN_GENERATED_KEYS);
             selectAllPatients = conn.prepareStatement(
                     "SELECT id, first_name, last_name, date_of_birth, phone_number, ramq, insurance "+ "FROM patient ORDER BY last_name, first_name");
@@ -209,6 +246,27 @@ public class DatabaseGateway implements AutoCloseable {
             insertResource = conn.prepareStatement("INSERT OR IGNORE INTO resource(name, type) VALUES(?,?)");
             selectAllResources = conn.prepareStatement("SELECT id, name, type FROM resource ORDER BY id");
             selectResourceCount = conn.prepareStatement("SELECT COUNT(*) FROM resource");
+            insertReferral = conn.prepareStatement("""
+                    INSERT INTO referral(
+                        patient_id,
+                        referring_physician,
+                        referral_type,
+                        requested_specialty,
+                        requested_professional_id,
+                        clinical_reason,
+                        priority,
+                        status
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    """, Statement.RETURN_GENERATED_KEYS);
+            selectAllReferrals = conn.prepareStatement("""
+                    SELECT id, patient_id, referring_physician,
+                        referral_type, requested_specialty,
+                        requested_professional_id, clinical_reason,
+                        priority, status
+                    FROM referral
+                    ORDER BY id
+                    """);
             linkServiceToResource = conn.prepareStatement(
                     "INSERT OR IGNORE INTO service_resource(service_id, resource_id) "
                             + "SELECT s.id, r.id FROM service s, resource r WHERE s.name = ? AND r.name = ?");
@@ -233,16 +291,20 @@ public class DatabaseGateway implements AutoCloseable {
             updateWaitlistPriority = conn.prepareStatement("UPDATE waitlist_entry SET priority = ? WHERE id = ?");
             updateWaitlistStatus = conn.prepareStatement("UPDATE waitlist_entry SET status = ? WHERE id = ?");
             insertAppointment = conn.prepareStatement(
-                    "INSERT OR IGNORE INTO appointment(professional_id, patient_id, service_id, referral_id, "
-                            + "clinic_id, date, start_time, end_time, status) "
-                            + "SELECT ?, ?, id, ?, ?, ?, ?, ?, ? FROM service WHERE name = ?", Statement.RETURN_GENERATED_KEYS);
+                "INSERT OR IGNORE INTO appointment(professional_id, patient_id, service_id, referral_id, "
+                        + "clinic_id, date, start_time, end_time, status, additional_notes) "
+                        + "SELECT ?, ?, id, ?, ?, ?, ?, ?, ?, ? FROM service WHERE name = ?",
+                Statement.RETURN_GENERATED_KEYS);
             selectAllAppointments = conn.prepareStatement("""
                     SELECT a.id, a.professional_id, a.patient_id, s.name AS service_name,
-                           a.referral_id, a.clinic_id, a.date, a.start_time, a.end_time, a.status
+                        a.referral_id, a.clinic_id, a.date, a.start_time, a.end_time,
+                        a.status, a.additional_notes
                     FROM appointment a
                     JOIN service s ON s.id = a.service_id
                     ORDER BY a.date, a.start_time
                     """);
+            updateAppointment = conn.prepareStatement(
+                "UPDATE appointment SET status = ?, additional_notes = ? WHERE id = ?");
             selectCalendarAppointmentsByProfessional = conn.prepareStatement("""
                     SELECT id, date, start_time, end_time
                     FROM appointment
@@ -368,6 +430,14 @@ public class DatabaseGateway implements AutoCloseable {
         removeAvailability.setString(2, availability.getDate().toString());
         removeAvailability.setString(3, availability.getStart().toString());
         return removeAvailability.executeUpdate() > 0;
+    }
+
+    public boolean releaseAvailability(Availability availability) throws SQLException {
+        releaseAvailability.setInt(1, availability.getProfessional().getId());
+        releaseAvailability.setString(2, availability.getDate().toString());
+        releaseAvailability.setString(3, availability.getStart().toString());
+        releaseAvailability.setString(4, availability.getEnd().toString());
+        return releaseAvailability.executeUpdate() > 0;
     }
 
     // finds and returns all the availabilities from the database
@@ -531,6 +601,42 @@ public class DatabaseGateway implements AutoCloseable {
         return rows;
     }
 
+    public int addReferral(int patientId, String referringPhysician, String referralType, String requestedSpecialty, Integer requestedProfessionalId, String clinicalReason, String priority, String status) throws SQLException {
+        insertReferral.setInt(1, patientId);
+        insertReferral.setString(2, referringPhysician);
+        insertReferral.setString(3, referralType);
+        insertReferral.setString(4, requestedSpecialty);
+        if (requestedProfessionalId == null) {
+            insertReferral.setNull(5, Types.INTEGER);
+        } else {
+            insertReferral.setInt(5, requestedProfessionalId);
+        }
+        insertReferral.setString(6, clinicalReason);
+        insertReferral.setString(7, priority);
+        insertReferral.setString(8, status);
+        if (insertReferral.executeUpdate() == 0) {
+            return -1;
+        }
+        try (ResultSet keys = insertReferral.getGeneratedKeys()) {
+            keys.next();
+            return keys.getInt(1);
+        }
+    }
+
+    public List<ReferralRow> findAllReferrals() throws SQLException {
+        List<ReferralRow> rows = new ArrayList<>();
+        try (ResultSet rs = selectAllReferrals.executeQuery()) {
+            while (rs.next()) {
+                int professionalId = rs.getInt("requested_professional_id");
+                Integer requestedProfessionalId = rs.wasNull() ? null : professionalId;
+                rows.add(
+                    new ReferralRow(rs.getInt("id"), rs.getInt("patient_id"), rs.getString("referring_physician"), rs.getString("referral_type"), rs.getString("requested_specialty"), requestedProfessionalId, rs.getString("clinical_reason"), rs.getString("priority"), rs.getString("status"))
+                );
+            }
+        }
+        return rows;
+    }
+
     public int countResources() throws SQLException {
         try (ResultSet rs = selectResourceCount.executeQuery()) {
             rs.next();
@@ -604,9 +710,9 @@ public class DatabaseGateway implements AutoCloseable {
 
     //Appointments
     public int addAppointment(int professionalId, int patientId, String serviceName,
-                              Integer referralId, Integer clinicId,
-                              LocalDate date, LocalTime start, LocalTime end,
-                              String status) throws SQLException {
+                          Integer referralId, Integer clinicId,
+                          LocalDate date, LocalTime start, LocalTime end,
+                          String status, String additionalNotes) throws SQLException {
         insertAppointment.setInt(1, professionalId);
         insertAppointment.setInt(2, patientId);
         if (referralId == null) {
@@ -623,7 +729,8 @@ public class DatabaseGateway implements AutoCloseable {
         insertAppointment.setString(6, start.toString());
         insertAppointment.setString(7, end.toString());
         insertAppointment.setString(8, status);
-        insertAppointment.setString(9, serviceName);
+        insertAppointment.setString(9, additionalNotes);
+        insertAppointment.setString(10, serviceName);
         if (insertAppointment.executeUpdate() == 0) return -1;
         try (ResultSet keys = insertAppointment.getGeneratedKeys()) {
             keys.next();
@@ -645,10 +752,19 @@ public class DatabaseGateway implements AutoCloseable {
                         rs.getString("date"),
                         rs.getString("start_time"),
                         rs.getString("end_time"),
-                        rs.getString("status")));
+                        rs.getString("status"),
+                        rs.getString("additional_notes")));
             }
         }
         return rows;
+    }
+
+    public boolean updateAppointment(int id, String status, String additionalNotes) throws SQLException {
+        updateAppointment.setString(1, status);
+        updateAppointment.setString(2, additionalNotes);
+        updateAppointment.setInt(3, id);
+
+        return updateAppointment.executeUpdate() > 0;
     }
 
     public int addClinic(String name, String location) throws SQLException {
@@ -723,6 +839,7 @@ public class DatabaseGateway implements AutoCloseable {
         insertAvailability.close();
         selectAllAvailabilities.close();
         removeAvailability.close();
+        releaseAvailability.close();
         insertPatient.close();
         selectAllPatients.close();
         selectPatientCount.close();
@@ -737,6 +854,8 @@ public class DatabaseGateway implements AutoCloseable {
         insertResource.close();
         selectAllResources.close();
         selectResourceCount.close();
+        insertReferral.close();
+        selectAllReferrals.close();
         linkServiceToResource.close();
         selectResourcesOfService.close();
         insertWaitlistEntry.close();
@@ -745,6 +864,7 @@ public class DatabaseGateway implements AutoCloseable {
         updateWaitlistStatus.close();
         insertAppointment.close();
         selectAllAppointments.close();
+        updateAppointment.close();
         selectCalendarAppointmentsByProfessional.close();
         selectCalendarAppointmentsByPatient.close();
         selectCalendarAppointmentsByReferralType.close();
