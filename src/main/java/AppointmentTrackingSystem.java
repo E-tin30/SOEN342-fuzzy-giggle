@@ -690,11 +690,11 @@ public class AppointmentTrackingSystem {
         LocalDate dob = askDate("Date of birth (yyyy-mm-dd): ");
         if (dob == null) return;
         String phone = ask("Phone number: ");
-        String ramq = ask("Insurance (RAMQ) number: ");
-        String insurance = ask("Insurance provider: ");
+        String ramq = ask("Insurance (RAMQ) number (optional): ");
+        String insurance = ask("Insurance provider (optional): ");
 
-        if (last.isEmpty() || phone.isEmpty() || ramq.isEmpty() || insurance.isEmpty()) {
-            ConsolePrinter.error("All fields are required.");
+        if (last.isEmpty() || phone.isEmpty()) {
+            ConsolePrinter.error("First name, last name, and phone number are required.");
             return;
         }
 

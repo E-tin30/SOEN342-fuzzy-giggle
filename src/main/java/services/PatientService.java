@@ -17,8 +17,7 @@ public class PatientService {
     // returns false if a patient with this RAMQ already exists
     public boolean registerPatient(Patient patient) throws SQLException {
         if (patient == null || patient.getFirstName() == null || patient.getLastName() == null
-                || patient.getDateOfBirth() == null || patient.getPhoneNumber() == null
-                || patient.getRamq() == null || patient.getInsurance() == null) {
+                || patient.getDateOfBirth() == null || patient.getPhoneNumber() == null) {
             throw new IllegalArgumentException("Patient information cannot be null.");
         }
         int id = db.addPatient(patient.getFirstName(), patient.getLastName(), patient.getDateOfBirth(),

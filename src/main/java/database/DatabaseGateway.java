@@ -102,8 +102,8 @@ public class DatabaseGateway implements AutoCloseable {
                             last_name TEXT NOT NULL,
                             date_of_birth TEXT NOT NULL,
                             phone_number TEXT NOT NULL,
-                            ramq TEXT NOT NULL UNIQUE,
-                            insurance TEXT NOT NULL
+                            ramq TEXT UNIQUE,
+                            insurance TEXT
                         )""");
                 st.execute("""
                         CREATE TABLE IF NOT EXISTS service (
@@ -466,8 +466,17 @@ public class DatabaseGateway implements AutoCloseable {
         insertPatient.setString(2, last);
         insertPatient.setString(3, dob.toString());
         insertPatient.setString(4, phone);
-        insertPatient.setString(5, ramq);
-        insertPatient.setString(6, insurance);
+        if (ramq == null) {
+            insertPatient.setNull(5, Types.VARCHAR);
+        } else {
+            insertPatient.setString(5, ramq);
+        }
+
+        if (insurance == null) {
+            insertPatient.setNull(6, Types.VARCHAR);
+        } else {
+            insertPatient.setString(6, insurance);
+        }
         if (insertPatient.executeUpdate() == 0) return -1;
         try (ResultSet keys = insertPatient.getGeneratedKeys()) {
             keys.next();
