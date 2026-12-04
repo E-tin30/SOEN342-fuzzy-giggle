@@ -2,15 +2,13 @@ package services;
 
 import java.sql.SQLException;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 
 import database.DatabaseGateway;
 import database.rows.AppointmentRow;
 import database.rows.CalendarAppointmentRow;
-import domain.Appointment;
-import domain.AppointmentStatus;
-import domain.Availability;
-import domain.ReferralType;
+import domain.*;
 import lombok.RequiredArgsConstructor;
 
 @RequiredArgsConstructor
@@ -30,18 +28,6 @@ public class AppointmentService {
             throw e;
         }
         return availabilityService.bookSlotInMemory(slot, a.getStart(), a.getEnd());
-    }
-
-    //saves appointment to db
-    public void save(Appointment a) throws SQLException {
-        db.begin();
-        try{
-            insert(a);
-            db.commit();
-        } catch (SQLException | RuntimeException e) {
-            db.rollback();
-            throw e;
-        }
     }
 
     public void updateAppointment(Appointment appointment, AppointmentStatus status, String additionalNotes) throws SQLException {
@@ -115,5 +101,13 @@ public class AppointmentService {
         appointment.cancelAppointment();
 
         availabilityService.releaseSlotInMemory(bookedSlot, appointment);
+    }
+
+    public boolean areResourcesAvailable(List<Resource> resources, LocalDate date, LocalTime start, int durationInMinutes) {
+        try {
+            return db.areResourcesAvailable(resources, date, start, durationInMinutes);
+        } catch(SQLException e) {
+            return false;
+        }
     }
 }

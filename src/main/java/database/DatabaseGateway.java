@@ -27,6 +27,7 @@ import database.rows.ReferralRow;
 import domain.Availability;
 import domain.Professional;
 import domain.ReferralType;
+import domain.Resource;
 
 //This class is the only one to have SQL statements. It controls the access to the database
 public class DatabaseGateway implements AutoCloseable {
@@ -40,12 +41,9 @@ public class DatabaseGateway implements AutoCloseable {
     private final PreparedStatement selectAllAvailabilities;
     private final PreparedStatement insertPatient;
     private final PreparedStatement selectAllPatients;
-    private final PreparedStatement selectPatientCount;
-    private final PreparedStatement selectProfessionalCount;
     private final PreparedStatement selectAllProfessionals;
     private final PreparedStatement insertService;
     private final PreparedStatement selectAllServices;
-    private final PreparedStatement selectServiceCount;
     private final PreparedStatement linkProfessionalToService;
     private final PreparedStatement linkProfessionalToSpecialization;
     private final PreparedStatement selectServicesOfProfessional;
@@ -53,7 +51,6 @@ public class DatabaseGateway implements AutoCloseable {
     private final PreparedStatement selectAllResources;
     private final PreparedStatement insertReferral;
     private final PreparedStatement selectAllReferrals;
-    private final PreparedStatement selectResourceCount;
     private final PreparedStatement linkServiceToResource;
     private final PreparedStatement selectResourcesOfService;
     private final PreparedStatement insertWaitlistEntry;
@@ -66,8 +63,6 @@ public class DatabaseGateway implements AutoCloseable {
     private final PreparedStatement selectCalendarAppointmentsByProfessional;
     private final PreparedStatement selectCalendarAppointmentsByPatient;
     private final PreparedStatement selectCalendarAppointmentsByReferralType;
-    private final PreparedStatement insertClinic;
-    private final PreparedStatement selectClinicCount;
 
     private final Map<List<String>, Professional> professionalCache = new HashMap<>();
 
@@ -221,15 +216,12 @@ public class DatabaseGateway implements AutoCloseable {
             insertPatient = conn.prepareStatement("INSERT OR IGNORE INTO patient(first_name, last_name, date_of_birth, phone_number, ramq, insurance) VALUES(?,?,?,?,?,?)", Statement.RETURN_GENERATED_KEYS);
             selectAllPatients = conn.prepareStatement(
                     "SELECT id, first_name, last_name, date_of_birth, phone_number, ramq, insurance "+ "FROM patient ORDER BY last_name, first_name");
-            selectPatientCount = conn.prepareStatement("SELECT COUNT(*) FROM patient");
-            selectProfessionalCount = conn.prepareStatement("SELECT COUNT(*) FROM professional");
             selectAllProfessionals = conn.prepareStatement(
                     "SELECT id, first_name, last_name, title, specialization FROM professional ORDER BY last_name, first_name");
             insertService = conn.prepareStatement(
                     "INSERT OR IGNORE INTO service(name, specialization, requires_referral, duration_minutes) VALUES(?,?,?,?)");
             selectAllServices = conn.prepareStatement(
                     "SELECT name, specialization, requires_referral, duration_minutes FROM service ORDER BY id");
-            selectServiceCount = conn.prepareStatement("SELECT COUNT(*) FROM service");
             linkProfessionalToService = conn.prepareStatement(
                     "INSERT OR IGNORE INTO professional_service(professional_id, service_id) "
                             + "SELECT ?, id FROM service WHERE name = ?");
@@ -245,7 +237,6 @@ public class DatabaseGateway implements AutoCloseable {
                     """);
             insertResource = conn.prepareStatement("INSERT OR IGNORE INTO resource(name, type) VALUES(?,?)");
             selectAllResources = conn.prepareStatement("SELECT id, name, type FROM resource ORDER BY id");
-            selectResourceCount = conn.prepareStatement("SELECT COUNT(*) FROM resource");
             insertReferral = conn.prepareStatement("""
                     INSERT INTO referral(
                         patient_id,
@@ -331,8 +322,6 @@ public class DatabaseGateway implements AutoCloseable {
                   AND a.status <> 'CANCELLED'
                 ORDER BY a.date, a.start_time
                 """);
-            insertClinic = conn.prepareStatement("INSERT OR IGNORE INTO clinic (name, location) VALUES (?,?)");
-            selectClinicCount = conn.prepareStatement("SELECT COUNT(*) FROM clinic");
         } catch (SQLException e) {
             conn.close();
             throw e;
@@ -501,20 +490,6 @@ public class DatabaseGateway implements AutoCloseable {
         return rows;
     }
 
-    public int countPatients() throws SQLException {
-        try (ResultSet rs = selectPatientCount.executeQuery()) {
-            rs.next();
-            return rs.getInt(1);
-        }
-    }
-
-    public int countProfessionals() throws SQLException {
-        try (ResultSet rs = selectProfessionalCount.executeQuery()) {
-            rs.next();
-            return rs.getInt(1);
-        }
-    }
-
     // creates a professional, returns the professional or returns the one that already exists
     public Professional addProfessional(
             String firstName,
@@ -559,13 +534,6 @@ public class DatabaseGateway implements AutoCloseable {
             }
         }
         return rows;
-    }
-
-    public int countServices() throws SQLException {
-        try (ResultSet rs = selectServiceCount.executeQuery()) {
-            rs.next();
-            return rs.getInt(1);
-        }
     }
 
     public boolean linkProfessionalToService(int professionalId, String serviceName) throws SQLException {
@@ -644,13 +612,6 @@ public class DatabaseGateway implements AutoCloseable {
             }
         }
         return rows;
-    }
-
-    public int countResources() throws SQLException {
-        try (ResultSet rs = selectResourceCount.executeQuery()) {
-            rs.next();
-            return rs.getInt(1);
-        }
     }
 
     public boolean linkServiceToResource(String serviceName, String resourceName) throws SQLException {
@@ -776,22 +737,6 @@ public class DatabaseGateway implements AutoCloseable {
         return updateAppointment.executeUpdate() > 0;
     }
 
-    public int addClinic(String name, String location) throws SQLException {
-        insertClinic.setString(1, name);
-        insertClinic.setString(2, location);
-        if(insertClinic.executeUpdate() == 0) return -1;
-        try (ResultSet keys = insertClinic.getGeneratedKeys()) {
-            keys.next();
-            return keys.getInt(1);
-        }
-    }
-    public int countClinic() throws SQLException {
-        try (ResultSet rs = selectClinicCount.executeQuery()) {
-            rs.next();
-            return rs.getInt(1);
-        }
-    }
-
     public List<CalendarAppointmentRow> findAppointmentsOfProfessionalForCalendarFrom(int professionalId, LocalDate from) throws SQLException {
         List<CalendarAppointmentRow> result = new ArrayList<>();
         selectCalendarAppointmentsByProfessional.setInt(1, professionalId);
@@ -840,6 +785,45 @@ public class DatabaseGateway implements AutoCloseable {
         return result;
     }
 
+    public boolean areResourcesAvailable(
+            List<Resource> resources,
+            LocalDate date,
+            LocalTime start,
+            int durationInMinutes
+    ) throws SQLException {
+
+        LocalTime end = start.plusMinutes(durationInMinutes);
+
+        String sql = """
+        SELECT COUNT(*)
+        FROM appointment a
+        JOIN service_resource sr ON sr.service_id = a.service_id
+        JOIN resource r ON r.id = sr.resource_id
+        WHERE r.id = ?
+          AND a.date = ?
+          AND a.status <> 'CANCELLED'
+          AND a.start_time < ?
+          AND a.end_time > ?
+        """;
+
+        try (PreparedStatement stmt = conn.prepareStatement(sql)) {
+            for (Resource resource : resources) {
+                stmt.setInt(1, resource.getId());
+                stmt.setString(2, date.toString());
+                stmt.setString(3, end.toString());
+                stmt.setString(4, start.toString());
+
+                try (ResultSet rs = stmt.executeQuery()) {
+                    if (rs.next() && rs.getInt(1) > 0) {
+                        return false;
+                    }
+                }
+            }
+        }
+
+        return true;
+    }
+
     // forced by the AutoCloseable interface to clear everything
     @Override
     public void close() throws SQLException {
@@ -851,18 +835,14 @@ public class DatabaseGateway implements AutoCloseable {
         releaseAvailability.close();
         insertPatient.close();
         selectAllPatients.close();
-        selectPatientCount.close();
-        selectProfessionalCount.close();
         selectAllProfessionals.close();
         insertService.close();
         selectAllServices.close();
-        selectServiceCount.close();
         linkProfessionalToService.close();
         linkProfessionalToSpecialization.close();
         selectServicesOfProfessional.close();
         insertResource.close();
         selectAllResources.close();
-        selectResourceCount.close();
         insertReferral.close();
         selectAllReferrals.close();
         linkServiceToResource.close();
@@ -877,8 +857,6 @@ public class DatabaseGateway implements AutoCloseable {
         selectCalendarAppointmentsByProfessional.close();
         selectCalendarAppointmentsByPatient.close();
         selectCalendarAppointmentsByReferralType.close();
-        insertClinic.close();
-        selectClinicCount.close();
         conn.close();
     }
 }
