@@ -15,9 +15,9 @@ public class Appointment {
     private final Referral referral;
     private final Clinic clinic;
     private final Service service;
-    private final LocalDate date;
-    private final LocalTime start;
-    private final LocalTime end;
+    private LocalDate date;
+    private LocalTime start;
+    private LocalTime end;
     @Setter
     private AppointmentStatus status = AppointmentStatus.PENDING;
     @Setter
@@ -52,5 +52,26 @@ public class Appointment {
 
     public void cancelAppointment() {
         setStatus(AppointmentStatus.CANCELLED);
+    }
+
+    public boolean canReschedule() {
+        return status == AppointmentStatus.PENDING || status == AppointmentStatus.CONFIRMED;
+    }
+
+    public void reschedule(LocalDate newDate, LocalTime newStart) {
+        if (!canReschedule()) {
+            throw new IllegalStateException("This appointment cannot be rescheduled.");
+        }
+        if (newDate == null || newStart == null) {
+            throw new IllegalArgumentException("The new date and start time are required.");
+        }
+        int duration = getDurationMinutes();
+        LocalTime newEnd = newStart.plusMinutes(duration);
+        if (duration <= 0 || !newEnd.isAfter(newStart)) {
+            throw new IllegalArgumentException("The appointment must end after its start time.");
+        }
+        this.date = newDate;
+        this.start = newStart;
+        this.end = newEnd;
     }
 }
