@@ -85,4 +85,22 @@ public class ReferralService {
             patient.addReferral(referral);
         }
     }
+    public void updateReferralStatus(Referral referral, ReferralStatus status) throws SQLException {
+        if (referral == null || referral.getId() <= 0) {
+            throw new IllegalArgumentException("A registered referral is required.");
+        }
+        if (!referral.getPatient().getReferrals().contains(referral)) {
+            throw new IllegalArgumentException("The referral does not belong to this patient.");
+        }
+        if (referral.getStatus() != ReferralStatus.ACTIVE) {
+            throw new IllegalStateException("Only active referrals can be updated.");
+        }
+        if (status != ReferralStatus.COMPLETED && status != ReferralStatus.CANCELLED) {
+            throw new IllegalArgumentException("Invalid referral status transition.");
+        }
+        if (!db.updateReferralStatus(referral.getId(), status.name())) {
+            throw new SQLException("Could not update the referral status.");
+        }
+        referral.setStatus(status);
+    }
 }

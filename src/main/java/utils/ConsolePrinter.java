@@ -79,7 +79,8 @@ public class ConsolePrinter {
                 2. Refer a patient
                 3. Manage appointments
                 4. Export to calendar
-                5. Exit
+                5. Manage referrals
+                6. Exit
                 Enter the number of the option you want and press enter: 
                 """);
     }

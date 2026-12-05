@@ -36,6 +36,7 @@ import domain.Patient;
 import domain.PatientSearchSpecification;
 import domain.Professional;
 import domain.Referral;
+import domain.ReferralStatus;
 import domain.ReferralType;
 import domain.Resource;
 import domain.ResourceType;
@@ -175,7 +176,7 @@ public class AppointmentTrackingSystem {
                             case 9 -> addResourceFlow(resourceController, clinicLoader); // add resource
                             case 10 -> waitlistMenuFlow(clinic, appointmentController, waitlistController, clinicLoader, referralController);
                             case 11 -> exportToCalendarFlow(appointmentController, clinic, calendarExportController, null);
-                            case 12 -> {
+                            case 12 -> { //Manage appointments
                                 try {
                                     clinicLoader.sync();
                                     manageStaffAppointmentFlow(clinic, appointmentController, waitlistController);
@@ -240,7 +241,10 @@ public class AppointmentTrackingSystem {
                             case 4 -> { //Export to calendar
                                 exportToCalendarFlow(appointmentController, clinic, calendarExportController, currentPhysician);
                             }
-                            case 5 -> { //exit
+                            case 5 -> { //Handle physician specific referrals
+                                manageReferralFlow(appointmentController,referralController,currentPhysician);
+                            }
+                            case 6 -> { //exit
                                 scanner.close();
                                 ConsolePrinter.goodbye();
                                 System.exit(0);
@@ -1213,5 +1217,58 @@ public class AppointmentTrackingSystem {
         controller.rescheduleAppointment(appointment, chosen.getDate(), newStart);
         System.out.println("Appointment successfully rescheduled.");
         ConsolePrinter.printAppointment(appointment);
+    }
+
+    private static void manageReferralFlow(AppointmentController appointmentController, ReferralController referralController, Professional currentPhysician) {
+        //1. Find and select the patient
+        List<Patient> patients = searchPatientFlow(appointmentController);
+        if (patients.isEmpty()) return;
+        int p = pick("Pick the patient (number, blank to cancel): ",patients.size());
+        if (p < 0) {
+            return;
+        }
+        Patient patient = patients.get(p);
+        //2. Retrieve the referrals the physician can manage
+        List<Referral> referrals = referralController.getManageableReferrals(currentPhysician, patient);
+        if (referrals.isEmpty()) {
+            ConsolePrinter.error("No manageable referrals found.");
+            return;
+        }
+        ConsolePrinter.printReferrals(referrals);
+        int r = pick("Select a referral (number, blank to cancel): ", referrals.size());
+        if (r < 0) {
+            return;
+        }
+        Referral referral = referrals.get(r);
+        if (referral.getStatus() != ReferralStatus.ACTIVE) {
+            ConsolePrinter.error("Only active referrals can be updated.");
+            return;
+        }
+        //3. Select the new status
+        System.out.println("""
+                What would you like to do?
+                1. Complete referral
+                2. Cancel referral
+                """);
+        int selection = pick("Selection (blank to cancel): ", 2);
+        if (selection < 0) {
+            return;
+        }
+        ReferralStatus newStatus = switch (selection) {
+            case 0 -> ReferralStatus.COMPLETED;
+            case 1 -> ReferralStatus.CANCELLED;
+            default -> throw new IllegalArgumentException("Invalid status selection.");
+        };
+        //4. Confirm the change
+        if (!ask("Confirm referral status change? (y/n): ").equalsIgnoreCase("y")) {
+            return;
+        }
+        //5. Update and persist the referral
+        try {
+            referralController.updateReferralStatus(currentPhysician, referral, newStatus);
+            System.out.println("Referral #" + referral.getId() + " successfully updated to "+ referral.getStatus());
+        } catch (java.sql.SQLException | RuntimeException e) {
+            ConsolePrinter.error("Could not update referral: " + e.getMessage());
+        }
     }
 }

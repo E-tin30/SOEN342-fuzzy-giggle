@@ -918,4 +918,17 @@ public class DatabaseGateway implements AutoCloseable {
             return stmt.executeUpdate() == 1;
         }
     }
+    public boolean updateReferralStatus(int id, String status) throws SQLException {
+        String sql = """
+                UPDATE referral
+                SET status = ?
+                WHERE id = ?
+                AND status = 'ACTIVE'
+                """;
+        try (PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setString(1, status);
+            stmt.setInt(2, id);
+            return stmt.executeUpdate() == 1;
+        }
+    }
 }
