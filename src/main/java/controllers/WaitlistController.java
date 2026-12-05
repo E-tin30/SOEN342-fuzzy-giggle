@@ -1,5 +1,10 @@
 package controllers;
 
+import java.sql.SQLException;
+import java.time.LocalDate;
+import java.util.List;
+
+import domain.Availability;
 import domain.Clinic;
 import domain.DateRange;
 import domain.Patient;
@@ -7,10 +12,6 @@ import domain.Professional;
 import domain.WaitlistEntry;
 import lombok.RequiredArgsConstructor;
 import services.WaitlistService;
-
-import java.sql.SQLException;
-import java.time.LocalDate;
-import java.util.List;
 
 @RequiredArgsConstructor
 public class WaitlistController {
@@ -48,5 +49,9 @@ public class WaitlistController {
 
     public void declineOffer(WaitlistEntry entry) throws SQLException {
         waitlistService.declineOffer(entry);
+    }
+
+    public List<Availability> filterAvailabilities(WaitlistEntry entry, List<Availability> availabilities) {
+        return waitlistService.filterAvailabilities(entry, availabilities);
     }
 }

@@ -103,7 +103,7 @@ public class AppointmentController {
         if (availability.isBooked() || !availability.getProfessional().getAvailabilities().contains(availability)) {
             throw new IllegalArgumentException("This availability is no longer available");
         }
-        if(appointmentService.areResourcesAvailable(currentService.getRequiredResources(), availability.getDate(), start, currentService.getDurationMinutes())) { //check if resources available
+        if(!appointmentService.areResourcesAvailable(currentService.getRequiredResources(), availability.getDate(), start, currentService.getDurationMinutes())) { //check if resources available
             throw new IllegalArgumentException("This resource is already booked.");
         }
         Appointment appointment = availability.createAppointment(currentPatient, currentService, currentReferral, clinic, start, currentService.getDurationMinutes());
