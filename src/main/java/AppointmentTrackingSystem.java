@@ -79,7 +79,7 @@ public class AppointmentTrackingSystem {
                 //select user
                 ConsolePrinter.printUserSelectionMenu();
                 int userSelection = pick("Selection (blank to cancel): ", 2);
-                if(userSelection == 0) { // Clinic staff (authonrized)
+                if(userSelection == 0) { // Clinic staff (authorized)
                     while (true) {
                         int menuSelection = 0;
                         do {
@@ -690,11 +690,11 @@ public class AppointmentTrackingSystem {
         LocalDate dob = askDate("Date of birth (yyyy-mm-dd): ");
         if (dob == null) return;
         String phone = ask("Phone number: ");
-        String ramq = ask("Insurance (RAMQ) number: ");
-        String insurance = ask("Insurance provider: ");
+        String ramq = ask("Insurance (RAMQ) number (optional): ");
+        String insurance = ask("Insurance provider (optional): ");
 
-        if (last.isEmpty() || phone.isEmpty() || ramq.isEmpty() || insurance.isEmpty()) {
-            ConsolePrinter.error("All fields are required.");
+        if (last.isEmpty() || phone.isEmpty()) {
+            ConsolePrinter.error("First name, last name, and phone number are required.");
             return;
         }
 
@@ -975,12 +975,12 @@ public class AppointmentTrackingSystem {
                     Enter the option you want (number, blank to cancel): 
                     """, 3);
                 if (choice < 0) return false;
-            } else choice = 2;
+            } else choice = 1;
             LocalDate from = askDate("From date (yyyy-mm-dd, blank for today): ");
             if (from == null) from = LocalDate.now();
             List<CalendarAppointmentRow> appointments = null;
             switch (choice) {
-                case 1 -> {
+                case 0 -> {
                     // 1. find and select the patient
                     List<Patient> patients = searchPatientFlow(appointmentController);
                     if (patients.isEmpty()) return false;
@@ -990,7 +990,7 @@ public class AppointmentTrackingSystem {
                     // 2. get appointments for patient
                     appointments = appointmentController.findAppointmentsOfPatientForCalendarFrom(patient.getId(), from);
                 }
-                case 2 -> {
+                case 1 -> {
                     // 1. find and select professional
                     if(professional == null) {
                         List<Professional> professionals = clinic.getProfessionals();
@@ -1002,7 +1002,7 @@ public class AppointmentTrackingSystem {
                     // 2. get appointments for professional
                     appointments = appointmentController.findAppointmentsOfProfessionalForCalendarFrom(professional.getId(), from);
                 }
-                case 3 -> {
+                case 2 -> {
                     // 1. find and select referral
                     ReferralType referralType = askReferralType();
                     // 2. get appointments based on referral type
