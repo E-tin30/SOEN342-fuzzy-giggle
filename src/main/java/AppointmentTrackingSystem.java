@@ -1,16 +1,3 @@
-import controllers.*;
-import database.rows.CalendarAppointmentRow;
-import database.DatabaseGateway;
-import domain.*;
-import domain.pattern.RepetitionPattern;
-import domain.pattern.MonthlyPattern;
-import domain.pattern.WeeklyPattern;
-import domain.pattern.DailyPattern;
-import services.*;
-import database.calendar.CalendarGateway;
-import utils.ConsolePrinter;
-import database.calendar.ICal4jCalendarGateway;
-
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.DayOfWeek;
@@ -24,6 +11,52 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Scanner;
 import java.util.Set;
+
+import controllers.AppointmentController;
+import controllers.AvailabilityController;
+import controllers.CalendarExportController;
+import controllers.PatientController;
+import controllers.ProfessionalController;
+import controllers.ReferralController;
+import controllers.ReferralRequiredException;
+import controllers.ResourceController;
+import controllers.ServiceNotOfferedException;
+import controllers.WaitlistController;
+import database.DatabaseGateway;
+import database.calendar.CalendarGateway;
+import database.calendar.ICal4jCalendarGateway;
+import database.rows.CalendarAppointmentRow;
+import domain.ActivityLog;
+import domain.Appointment;
+import domain.AppointmentStatus;
+import domain.Availability;
+import domain.Clinic;
+import domain.DateRange;
+import domain.Patient;
+import domain.PatientSearchSpecification;
+import domain.Professional;
+import domain.Referral;
+import domain.ReferralType;
+import domain.Resource;
+import domain.ResourceType;
+import domain.Service;
+import domain.WaitlistEntry;
+import domain.pattern.DailyPattern;
+import domain.pattern.MonthlyPattern;
+import domain.pattern.RepetitionPattern;
+import domain.pattern.WeeklyPattern;
+import services.AppointmentService;
+import services.AvailabilityService;
+import services.CSVService;
+import services.CalendarExportService;
+import services.ClinicLoader;
+import services.PatientService;
+import services.ProfessionalService;
+import services.ReferralService;
+import services.ResourceService;
+import services.ServiceCatalogService;
+import services.WaitlistService;
+import utils.ConsolePrinter;
 
 //main class of the application
 public class AppointmentTrackingSystem {
@@ -290,28 +323,32 @@ public class AppointmentTrackingSystem {
     }
 
     // case 2
-    private static boolean bookAppointmentFlow(Clinic clinic, AppointmentController controller, WaitlistController waitlistController, ReferralController referralController, Patient preselected) {
-        // 1. find and select the patient
-        Patient patient = preselected;
+    private static boolean bookAppointmentFlow(Clinic clinic, AppointmentController controller, WaitlistController waitlistController, ReferralController referralController, WaitlistEntry waitlistEntry) {
+        // 1. Find and select the patient.
+        // Automatically select the patient for a waitlist booking.
+        Patient patient = waitlistEntry == null
+                ? null
+                : waitlistEntry.getPatient();
         if (patient == null) {
             List<Patient> patients = searchPatientFlow(controller);
             if (patients.isEmpty()) return false;
-            int p = pick("Pick the patient (number, blank to cancel): ", patients.size());
-            if (p < 0) return false;
+            int p = pick("Pick the patient (number, blank to cancel): ",patients.size());
+            if (p < 0){
+                return false;
+            }
             patient = patients.get(p);
         }
         controller.selectPatient(patient);
-
-        // 2. choose the service
+        // 2. Choose the service.
         List<Service> services = clinic.getOfferedServices();
         ConsolePrinter.printServices(services);
-        int s = pick("Pick the service (number, blank to cancel): ", services.size());
-        if (s < 0) return false;
+        int s = pick("Pick the service (number, blank to cancel): ",services.size());
+        if (s < 0){
+            return false;
+        }
         Service service = services.get(s);
-
         int minutes = service.getDurationMinutes();
-
-        // 3. request the appointment (may need a referral first)
+        // 3. Request the appointment.
         List<Availability> options;
         try {
             options = controller.requestNewAppointment(service);
@@ -321,49 +358,73 @@ public class AppointmentTrackingSystem {
         } catch (ReferralRequiredException e) {
             System.out.println("\nThis service requires a referral.");
             Referral referral = selectReferral(clinic, patient, referralController, service);
-            if (referral == null){
+            if (referral == null) {
                 return false;
             }
             try {
                 options = controller.provideReferral(referral);
-            } catch (IllegalArgumentException i) {
-                ConsolePrinter.error(i.getMessage());
+            } catch (IllegalArgumentException ex) {
+                ConsolePrinter.error(ex.getMessage());
                 return false;
             }
         }
+
+        if (waitlistEntry != null) { //Apply the patient's waitlist preferences
+            options = waitlistController.filterAvailabilities(waitlistEntry, options);
+        }
+        // 4. Verify that eligible availabilities exist.
         if (options.isEmpty()) {
-            ConsolePrinter.error("No availability for that service.");
-            if (preselected == null
-                    && ask("Add this patient to the waitlist? (y/n): ").equalsIgnoreCase("y")) {
-                addToWaitlistFlow(clinic, controller, waitlistController, patient);
+            if (waitlistEntry != null) {
+                ConsolePrinter.error("No availability matches the patient's waitlist preferences.");
+            } else {
+                ConsolePrinter.error("No availability for that service.");
+                if (ask("Add this patient to the waitlist? (y/n): ").equalsIgnoreCase("y")) {
+                    addToWaitlistFlow(clinic, controller, waitlistController,patient);
+                }
             }
             return false;
         }
-
-        // 4. choose a slot
+        // 5. Choose an availability.
         ConsolePrinter.printAvailabilities(options, minutes);
         int a = pick("Pick an availability (number, blank to cancel): ", options.size());
-        if (a < 0) return false;
-        Availability chosen = options.get(a);
-
-        LocalTime start = chosen.firstFit(minutes);
-        String in = ask("Start time (hh:mm, blank = " + start.format(DateTimeFormatter.ofPattern("HH:mm")) + "): ");
-        if (!in.isEmpty()) {
-            try {
-                start = LocalTime.parse(in, DateTimeFormatter.ofPattern("HH:mm"));
-            } catch (DateTimeParseException e) {
-                ConsolePrinter.error("Invalid time, expected hh:mm.");
-                return false;
-            }
+        if (a < 0){
+            return false;
         }
-
+        Availability chosen = options.get(a);
+        LocalTime start = selectStartTime(chosen, minutes);
+        if (start == null){
+            return false;
+        }
+        // 6. Book the selected appointment.
         Appointment appointment = controller.select(chosen, start);
         if (appointment == null) {
-            ConsolePrinter.error("That time doesn't work: a " + minutes + "-minute appointment must start and end inside the availability and not overlap an appointment that is already booked.");
+            ConsolePrinter.error("That time doesn't work: a "+ minutes+ "-minute appointment must start and end "+ "inside the availability and not overlap "+ "an appointment that is already booked.");
             return false;
         }
         ConsolePrinter.printAppointment(appointment);
         return true;
+    }
+
+    private static LocalTime selectStartTime(Availability availability,int minutes) {
+        LocalTime start = availability.firstFit(minutes);
+        if (start == null) return null;
+        String input = ask(
+                "Start time (hh:mm, blank = "
+                        + start.format(DateTimeFormatter.ofPattern("HH:mm"))
+                        + "): ");
+        if (!input.isEmpty()) {
+            try {
+                start = LocalTime.parse(input, DateTimeFormatter.ofPattern("HH:mm"));
+            } catch (DateTimeParseException e) {
+                ConsolePrinter.error("Invalid time, expected hh:mm.");
+                return null;
+            }
+        }
+        if (!availability.canFit(start, minutes)) {
+            ConsolePrinter.error("The appointment does not fit in this availability.");
+            return null;
+        }
+        return start;
     }
 
     private static Referral registerExternalReferral(Clinic clinic, Patient patient, ReferralController referralController) {
@@ -948,7 +1009,7 @@ public class AppointmentTrackingSystem {
 
         boolean booked;
         try {
-            booked = bookAppointmentFlow(clinic, appointmentController, controller, referralController, entry.getPatient());
+            booked = bookAppointmentFlow(clinic, appointmentController, controller, referralController, entry);
         } catch (RuntimeException ex) {
             controller.declineOffer(entry);
             throw ex;
