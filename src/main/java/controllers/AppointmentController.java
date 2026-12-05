@@ -6,7 +6,18 @@ import java.time.LocalTime;
 import java.util.List;
 
 import database.rows.CalendarAppointmentRow;
-import domain.*;
+import domain.ActivityLog;
+import domain.Appointment;
+import domain.AppointmentStatus;
+import domain.Availability;
+import domain.Clinic;
+import domain.Patient;
+import domain.PatientSearchSpecification;
+import domain.Professional;
+import domain.Referral;
+import domain.ReferralStatus;
+import domain.ReferralType;
+import domain.Service;
 import lombok.RequiredArgsConstructor;
 import services.AppointmentService;
 import utils.ConsolePrinter;
@@ -103,7 +114,7 @@ public class AppointmentController {
         if (availability.isBooked() || !availability.getProfessional().getAvailabilities().contains(availability)) {
             throw new IllegalArgumentException("This availability is no longer available");
         }
-        if(appointmentService.areResourcesAvailable(currentService.getRequiredResources(), availability.getDate(), start, currentService.getDurationMinutes())) { //check if resources available
+        if(!appointmentService.areResourcesAvailable(currentService.getRequiredResources(), availability.getDate(), start, currentService.getDurationMinutes())) { //check if resources available
             throw new IllegalArgumentException("This resource is already booked.");
         }
         Appointment appointment = availability.createAppointment(currentPatient, currentService, currentReferral, clinic, start, currentService.getDurationMinutes());
@@ -169,5 +180,18 @@ public class AppointmentController {
     }
     public List<CalendarAppointmentRow> findAppointmentsOfReferralTypeForCalendarFrom(ReferralType referralType, LocalDate from) throws SQLException {
         return appointmentService.findAppointmentsOfReferralTypeForCalendarFrom(referralType, from);
+    }
+    public List<Availability> getReschedulingAvailabilities(Appointment appointment) {
+        if (!clinic.getAppointments().contains(appointment)) {
+            throw new IllegalArgumentException("The appointment does not belong to this clinic.");
+        }
+        return appointmentService.getReschedulingAvailabilities(appointment);
+    }
+    public void rescheduleAppointment(Appointment appointment, LocalDate newDate, LocalTime newStart) throws SQLException {
+        if (!clinic.getAppointments().contains(appointment)) {
+            throw new IllegalArgumentException("The appointment does not belong to this clinic.");
+        }
+        appointmentService.rescheduleAppointment(appointment, newDate, newStart);
+        activityLog.record(appointment.getPatient(), appointment);
     }
 }

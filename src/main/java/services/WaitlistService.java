@@ -1,7 +1,13 @@
 package services;
 
+import java.sql.SQLException;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+
 import database.DatabaseGateway;
 import database.rows.WaitlistRow;
+import domain.Availability;
 import domain.Clinic;
 import domain.DateRange;
 import domain.Patient;
@@ -10,17 +16,11 @@ import domain.WaitlistEntry;
 import domain.WaitlistStatus;
 import lombok.RequiredArgsConstructor;
 
-import java.sql.SQLException;
-import java.time.LocalDate;
-import java.util.ArrayList;
-import java.util.List;
-
 @RequiredArgsConstructor
 public class WaitlistService {
     private final DatabaseGateway db;
 
-    public WaitlistEntry add(Patient patient, Professional professional, String specialization,
-                             DateRange range, int priority) throws SQLException {
+    public WaitlistEntry add(Patient patient, Professional professional, String specialization, DateRange range, int priority) throws SQLException {
         if (patient == null || patient.getId() <= 0) {
             throw new IllegalArgumentException("A registered patient is required.");
         }
@@ -115,6 +115,16 @@ public class WaitlistService {
         }
         DateRange range = w.getDateRange();
         return range == null || (!date.isBefore(range.from()) && !date.isAfter(range.to()));
+    }
+
+    public List<Availability> filterAvailabilities(WaitlistEntry entry, List<Availability> availabilities) {
+        if (entry == null || availabilities == null) {
+            throw new IllegalArgumentException("Waitlist entry and availabilities are required.");
+        }
+
+        return availabilities.stream()
+                .filter(availability -> matches(entry, availability.getProfessional(), availability.getDate()))
+                .toList();
     }
 
     public void markOffered(WaitlistEntry entry) throws SQLException {

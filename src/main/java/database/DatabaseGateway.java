@@ -20,10 +20,10 @@ import database.rows.AvailabilityRow;
 import database.rows.CalendarAppointmentRow;
 import database.rows.PatientRow;
 import database.rows.ProfessionalRow;
+import database.rows.ReferralRow;
 import database.rows.ResourceRow;
 import database.rows.ServiceRow;
 import database.rows.WaitlistRow;
-import database.rows.ReferralRow;
 import domain.Availability;
 import domain.Professional;
 import domain.ReferralType;
@@ -737,6 +737,24 @@ public class DatabaseGateway implements AutoCloseable {
         return updateAppointment.executeUpdate() > 0;
     }
 
+    public boolean updateAppointmentSchedule(int id, LocalDate date, LocalTime start, LocalTime end) throws SQLException {
+        String sql = """
+                UPDATE appointment
+                SET date = ?,
+                    start_time = ?,
+                    end_time = ?
+                WHERE id = ?
+                AND status IN ('PENDING', 'CONFIRMED')
+                """;
+        try (PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setString(1, date.toString());
+            stmt.setString(2, start.toString());
+            stmt.setString(3, end.toString());
+            stmt.setInt(4, id);
+            return stmt.executeUpdate() == 1;
+        }
+    }
+
     public List<CalendarAppointmentRow> findAppointmentsOfProfessionalForCalendarFrom(int professionalId, LocalDate from) throws SQLException {
         List<CalendarAppointmentRow> result = new ArrayList<>();
         selectCalendarAppointmentsByProfessional.setInt(1, professionalId);
@@ -784,35 +802,32 @@ public class DatabaseGateway implements AutoCloseable {
         }
         return result;
     }
-
-    public boolean areResourcesAvailable(
-            List<Resource> resources,
-            LocalDate date,
-            LocalTime start,
-            int durationInMinutes
-    ) throws SQLException {
-
+    public boolean areResourcesAvailable(List<Resource> resources, LocalDate date, LocalTime start, int durationInMinutes) throws SQLException {
+        return areResourcesAvailable(resources, date, start, durationInMinutes,-1);
+    }
+    public boolean areResourcesAvailable(List<Resource> resources, LocalDate date, LocalTime start, int durationInMinutes, int excludedAppointmentId) throws SQLException {
         LocalTime end = start.plusMinutes(durationInMinutes);
-
         String sql = """
-        SELECT COUNT(*)
-        FROM appointment a
-        JOIN service_resource sr ON sr.service_id = a.service_id
-        JOIN resource r ON r.id = sr.resource_id
-        WHERE r.id = ?
-          AND a.date = ?
-          AND a.status <> 'CANCELLED'
-          AND a.start_time < ?
-          AND a.end_time > ?
-        """;
-
+                SELECT COUNT(*)
+                FROM appointment a
+                JOIN service_resource sr
+                    ON sr.service_id = a.service_id
+                JOIN resource r
+                    ON r.id = sr.resource_id
+                WHERE r.id = ?
+                AND a.date = ?
+                AND a.status <> 'CANCELLED'
+                AND time(a.start_time) < time(?)
+                AND time(a.end_time) > time(?)
+                AND a.id <> ?
+                """;
         try (PreparedStatement stmt = conn.prepareStatement(sql)) {
             for (Resource resource : resources) {
                 stmt.setInt(1, resource.getId());
                 stmt.setString(2, date.toString());
                 stmt.setString(3, end.toString());
                 stmt.setString(4, start.toString());
-
+                stmt.setInt(5, excludedAppointmentId);
                 try (ResultSet rs = stmt.executeQuery()) {
                     if (rs.next() && rs.getInt(1) > 0) {
                         return false;
@@ -858,5 +873,62 @@ public class DatabaseGateway implements AutoCloseable {
         selectCalendarAppointmentsByPatient.close();
         selectCalendarAppointmentsByReferralType.close();
         conn.close();
+    }
+
+    public boolean hasProfessionalConflict(int professionalId, LocalDate date, LocalTime start, LocalTime end, int excludedAppointmentId) throws SQLException {
+        String sql = """
+                SELECT 1
+                FROM appointment
+                WHERE professional_id = ?
+                AND date = ?
+                AND status <> 'CANCELLED'
+                AND time(start_time) < time(?)
+                AND time(end_time) > time(?)
+                AND id <> ?
+                LIMIT 1
+                """;
+        try (PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setInt(1, professionalId);
+            stmt.setString(2, date.toString());
+            stmt.setString(3, end.toString());
+            stmt.setString(4, start.toString());
+            stmt.setInt(5, excludedAppointmentId);
+
+            try (ResultSet rs = stmt.executeQuery()) {
+                return rs.next();
+            }
+        }
+    }
+
+    public boolean removeAvailabilityForReschedule(Availability availability) throws SQLException {
+        String sql = """
+                DELETE FROM availability
+                WHERE professional_id = ?
+                AND date = ?
+                AND start_time = ?
+                AND end_time = ?
+                AND is_booked = ?
+                """;
+        try (PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setInt(1, availability.getProfessional().getId());
+            stmt.setString(2, availability.getDate().toString());
+            stmt.setString(3, availability.getStart().toString());
+            stmt.setString(4, availability.getEnd().toString());
+            stmt.setBoolean(5, availability.isBooked());
+            return stmt.executeUpdate() == 1;
+        }
+    }
+    public boolean updateReferralStatus(int id, String status) throws SQLException {
+        String sql = """
+                UPDATE referral
+                SET status = ?
+                WHERE id = ?
+                AND status = 'ACTIVE'
+                """;
+        try (PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setString(1, status);
+            stmt.setInt(2, id);
+            return stmt.executeUpdate() == 1;
+        }
     }
 }
