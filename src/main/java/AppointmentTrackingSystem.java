@@ -175,7 +175,14 @@ public class AppointmentTrackingSystem {
                             case 9 -> addResourceFlow(resourceController, clinicLoader); // add resource
                             case 10 -> waitlistMenuFlow(clinic, appointmentController, waitlistController, clinicLoader, referralController);
                             case 11 -> exportToCalendarFlow(appointmentController, clinic, calendarExportController, null);
-                            case 12 -> manageStaffAppointmentFlow(clinic, appointmentController, waitlistController);
+                            case 12 -> {
+                                try {
+                                    clinicLoader.sync();
+                                    manageStaffAppointmentFlow(clinic, appointmentController, waitlistController);
+                                } catch (Exception e) {
+                                    ConsolePrinter.error("Could not manage appointment: "+ e.getMessage());
+                                }
+                            }
                             case 13 -> { //exit
                                 scanner.close();
                                 ConsolePrinter.goodbye();
@@ -1132,9 +1139,10 @@ public class AppointmentTrackingSystem {
                 1. Confirm appointment
                 2. Register patient arrival
                 3. Cancel appointment
+                4. Reschedule appointment
                 """);
         int selection = pick(
-                "Selection (blank to cancel): ", 3);
+                "Selection (blank to cancel): ", 4);
         try {
             switch (selection) {
                 case 0 -> {//Patient confirms appointment
@@ -1161,6 +1169,9 @@ public class AppointmentTrackingSystem {
                         System.out.println("No eligible waitlisted patients.");
                     }
                 }
+                case 3 -> {//Patient wants to reschedule
+                    rescheduleAppointmentFlow(controller, appointment);
+                }
                 default -> { }
             }
         } catch (java.sql.SQLException | RuntimeException e) {
@@ -1168,4 +1179,39 @@ public class AppointmentTrackingSystem {
         }
     }
 
+    private static void rescheduleAppointmentFlow(AppointmentController controller, Appointment appointment) throws java.sql.SQLException {
+        if (!appointment.canReschedule()) {
+            ConsolePrinter.error("This appointment cannot be rescheduled.");
+            return;
+        }
+        List<Availability> options = controller.getReschedulingAvailabilities(appointment);
+        if (options.isEmpty()) {
+            ConsolePrinter.error("No availabilities for rescheduling.");
+            return;
+        }
+        int duration = appointment.getDurationMinutes();
+        System.out.println("\nCurrent appointment:");
+        ConsolePrinter.printAppointment(appointment);
+        System.out.println("\nAvailable rescheduling options:");
+        ConsolePrinter.printAvailabilities(options, duration);
+        int selection = pick("Select a new availability (blank to cancel): ", options.size());
+        if (selection < 0){
+            return;
+        }
+        Availability chosen = options.get(selection);
+        LocalTime newStart = selectStartTime(chosen, duration);
+        if (newStart == null){
+            return;
+        }
+        System.out.println("New date: " + chosen.getDate());
+        System.out.println("New start time: " + newStart);
+        System.out.println("New end time: " + newStart.plusMinutes(duration));
+        if (!ask("Confirm rescheduling? (y/n): ").equalsIgnoreCase("y")) {
+            System.out.println("Appointment remains unchanged.");
+            return;
+        }
+        controller.rescheduleAppointment(appointment, chosen.getDate(), newStart);
+        System.out.println("Appointment successfully rescheduled.");
+        ConsolePrinter.printAppointment(appointment);
+    }
 }
