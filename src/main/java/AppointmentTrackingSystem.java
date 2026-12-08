@@ -1082,7 +1082,15 @@ public class AppointmentTrackingSystem {
                 }
             }
 
-            calendarExportController.exportCalendar("", appointments);
+            if (appointments == null || appointments.isEmpty()) {
+                System.out.println("No appointments to export from that date.");
+                return false;
+            }
+
+            byte[] ics = calendarExportController.exportCalendar("Clinic appointments", appointments);
+            java.nio.file.Path file = java.nio.file.Path.of("appointments.ics");
+            java.nio.file.Files.write(file, ics);
+            System.out.println("Exported " + appointments.size() + " appointment(s) to " + file.toAbsolutePath());
 
             return true;
         } catch (Exception e) {
